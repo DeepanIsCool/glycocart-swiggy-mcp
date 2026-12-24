@@ -2,7 +2,7 @@ import type { UserProfile } from "./profile";
 import { istDay, parseOrderedAt } from "./order-time";
 
 /**
- * Daily glucose budget.
+ * Daily carb budget.
  *
  * Advice that ignores what someone already ate today is advice about a
  * stranger. This tracks estimated carb load per day so the afternoon
@@ -29,6 +29,10 @@ export interface DailyBudget {
   usedFraction: number;
 }
 
+/** Lower-carb days for insulin-resistant and diabetic profiles, as a percentage off. */
+const lowerBy = (profile: UserProfile): number =>
+  profile.condition === "t2d" ? 30 : profile.condition === "pcos_ir" || profile.condition === "prediabetes" ? 20 : 0;
+
 /**
  * A day's carb allowance, derived from the user's own calorie target rather
  * than a population default: ~45% of calories from carbohydrate is the middle
@@ -36,10 +40,14 @@ export interface DailyBudget {
  */
 export function softCarbCap(profile: UserProfile): number {
   const fromCalories = (profile.dailyCalTarget * 0.45) / 4;
-  // Lower-carb targets for insulin-resistant and diabetic profiles.
-  const factor =
-    profile.condition === "t2d" ? 0.7 : profile.condition === "pcos_ir" || profile.condition === "prediabetes" ? 0.8 : 1;
-  return Math.round((fromCalories * factor) / 5) * 5;
+  return Math.round((fromCalories * (100 - lowerBy(profile))) / 100 / 5) * 5;
+}
+
+/** The sum above in words, so the figure is never shown without its working. */
+export function carbCapReason(profile: UserProfile): string {
+  const less = lowerBy(profile);
+  const kcal = profile.dailyCalTarget.toLocaleString("en-IN");
+  return `45% of ${kcal} kcal at 4 kcal a gram${less ? `, then ${less}% lower for this condition` : ""}, to the nearest 5 g.`;
 }
 
 /**
@@ -87,5 +95,5 @@ export function budgetSummary(b: DailyBudget): string {
     return `No Swiggy food orders today that could be estimated. Meals from elsewhere are unknown, so don't assume they haven't eaten. Rough daily carb allowance ~${b.softCapCarbs}g (estimated from their calorie target).`;
   }
   const pct = Math.round(b.usedFraction * 100);
-  return `Ordered on Swiggy today: ${b.entries.map((e) => e.name).join("; ")}. Estimated ~${b.consumedCarbs}g carbs of a rough ~${b.softCapCarbs}g allowance (${pct}%), so about ${b.remainingCarbs}g left. These are estimates — use them to steer the next meal, never to tell someone to skip one.`;
+  return `Ordered on Swiggy today: ${b.entries.map((e) => e.name).join("; ")}. Estimated ~${b.consumedCarbs}g carbs of a rough ~${b.softCapCarbs}g allowance (${pct}%), so about ${b.remainingCarbs}g left. These are estimates: use them to steer the next meal, never to tell someone to skip one.`;
 }

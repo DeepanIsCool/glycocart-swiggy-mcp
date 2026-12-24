@@ -46,16 +46,16 @@ function Group({
       <h2 id={id} className="section-label px-1 mb-2">
         {title}
       </h2>
-      <div className="card-solid overflow-hidden divide-y divide-ink/10">{children}</div>
+      <div className="plate overflow-hidden divide-y divide-well">{children}</div>
       {message && (
         <p
-          className={cn("text-sm leading-relaxed px-1 mt-2", message.tone === "bad" ? "text-ember-text" : "text-leaf-text")}
+          className={cn("text-sm px-1 mt-2", message.tone === "bad" ? "text-rust" : "text-leaf")}
           role={message.tone === "bad" ? "alert" : "status"}
         >
           {message.text}
         </p>
       )}
-      {footer && <div className="text-xs text-ink-muted leading-relaxed px-1 mt-2">{footer}</div>}
+      {footer && <div className="text-xs text-ink-muted px-1 mt-2">{footer}</div>}
     </section>
   );
 }
@@ -90,7 +90,7 @@ function ConfirmRow({
         type="button"
         onClick={() => setOpen(true)}
         disabled={disabled}
-        className="w-full min-h-12 px-4 text-left text-sm font-medium text-ember-text hover:bg-cream-deep/60 transition-colors disabled:opacity-50"
+        className="w-full min-h-12 px-4 text-left text-sm font-semibold text-rust hover:bg-ink/[0.04] transition-colors disabled:opacity-50"
       >
         {label}
       </button>
@@ -99,16 +99,16 @@ function ConfirmRow({
 
   return (
     <div className="px-4 py-4" role="group" aria-labelledby={qid}>
-      <p id={qid} className="text-sm font-medium">
+      <p id={qid} className="text-sm font-semibold">
         {question}
       </p>
-      <p className="text-sm text-ink-muted leading-relaxed mt-1">{detail}</p>
+      <p className="text-sm text-ink-muted mt-1">{detail}</p>
       <div className="flex flex-wrap gap-2 mt-3">
         <button
           type="button"
           onClick={onConfirm}
           disabled={disabled}
-          className="inline-flex items-center gap-2 min-h-11 px-4 rounded-full bg-ember text-on-accent text-sm font-medium disabled:opacity-60"
+          className="btn-danger"
         >
           {busy && <Loader2 size={14} className="animate-spin" aria-hidden />}
           {confirmLabel}
@@ -118,7 +118,7 @@ function ConfirmRow({
           onClick={() => setOpen(false)}
           disabled={busy}
           autoFocus
-          className="inline-flex items-center min-h-11 px-4 rounded-full border border-ink/10 text-sm text-ink-soft hover:text-ink"
+          className="btn-line"
         >
           Cancel
         </button>
@@ -241,7 +241,7 @@ export function SettingsView({
 
         {addresses.status === "error" && (
           <div className="px-4 py-3.5" role="alert">
-            <p className="text-sm text-ink-soft leading-relaxed">
+            <p className="text-sm text-ink-soft">
               Couldn&apos;t load your Swiggy addresses.
               {currentAddressLabel && (
                 <>
@@ -254,13 +254,13 @@ export function SettingsView({
               <button
                 type="button"
                 onClick={loadAddresses}
-                className="inline-flex items-center min-h-11 px-4 rounded-full border border-ink/10 text-sm text-ink-soft hover:text-ink"
+                className="btn-line"
               >
                 Try again
               </button>
               <a
                 href="/api/auth/swiggy/login"
-                className="inline-flex items-center min-h-11 px-4 rounded-full text-sm text-leaf-text hover:bg-cream-deep/60"
+                className="btn-ghost !text-leaf"
               >
                 Reconnect Swiggy
               </a>
@@ -269,7 +269,7 @@ export function SettingsView({
         )}
 
         {addresses.status === "ready" && addresses.list.length === 0 && (
-          <p className="px-4 py-3.5 text-sm text-ink-soft leading-relaxed">
+          <p className="px-4 py-3.5 text-sm text-ink-soft">
             No saved addresses on your Swiggy account. Add one in the Swiggy app, then come
             back here. Restaurant search needs a delivery address.
           </p>
@@ -288,12 +288,12 @@ export function SettingsView({
                 aria-pressed={isSelected}
                 className={cn(
                   "w-full min-h-12 text-left px-4 py-3 flex items-start gap-3 transition-colors disabled:opacity-60",
-                  isSelected ? "bg-leaf-pale/40" : "hover:bg-cream-deep/60"
+                  isSelected ? "bg-leaf-pale/40" : "hover:bg-ink/[0.04]"
                 )}
               >
                 <span className="min-w-0 flex-1">
-                  {label && <span className="block text-sm font-medium capitalize">{label}</span>}
-                  <span className={cn("block text-sm line-clamp-2", label ? "text-ink-muted" : "text-ink")}>
+                  {label && <span className="block text-sm font-semibold capitalize">{label}</span>}
+                  <span className={cn("text-sm line-clamp-2", label ? "text-ink-muted" : "text-ink")}>
                     {addr.addressLine}
                   </span>
                 </span>
@@ -301,7 +301,7 @@ export function SettingsView({
                   {addrBusy === addr.id ? (
                     <Loader2 size={15} className="animate-spin text-ink-muted" aria-hidden />
                   ) : (
-                    isSelected && <Check size={17} className="text-leaf-text" aria-hidden />
+                    isSelected && <Check size={17} className="text-leaf" aria-hidden />
                   )}
                 </span>
               </button>
@@ -318,7 +318,7 @@ export function SettingsView({
       >
         <a
           href="/api/auth/swiggy/login"
-          className="flex items-center justify-between w-full min-h-12 px-4 text-sm hover:bg-cream-deep/60 transition-colors"
+          className="flex items-center justify-between w-full min-h-12 px-4 text-sm hover:bg-ink/[0.04] transition-colors"
         >
           <span>Reconnect Swiggy</span>
           {/* The address list is read from Swiggy, so it loading is proof the
@@ -330,7 +330,7 @@ export function SettingsView({
       <Group
         title="Account"
         message={accountError ? { text: accountError, tone: "bad" } : null}
-        footer="Deleting your data removes your profile from GlycoCart. Your Swiggy account, cart and order history are not affected."
+        footer="Deleting your data removes your profile and saved chats from GlycoCart. Your Swiggy account, cart and order history are not affected."
       >
         <ConfirmRow
           label="Sign out"
@@ -344,7 +344,7 @@ export function SettingsView({
         <ConfirmRow
           label="Delete my data"
           question="Delete everything GlycoCart stores about you?"
-          detail="This permanently deletes your condition, numbers, food preferences and saved address, removes the API key saved in this browser, and signs you out. It cannot be undone."
+          detail="This permanently deletes your condition, numbers, food preferences, saved address and saved chats, removes the API key saved in this browser, and signs you out. It cannot be undone."
           confirmLabel="Delete my data"
           busy={busy === "delete"}
           disabled={busy !== null}
@@ -358,11 +358,12 @@ export function SettingsView({
         <h2 id="about-heading" className="section-label mb-2">
           About
         </h2>
-        <p className="text-sm text-ink-soft leading-relaxed">
-          Restaurants, menus, prices and orders are live from your own Swiggy account
-          through Swiggy&apos;s MCP. Glucose figures are estimates from dish names matched
-          against Indian food composition tables. Swiggy publishes no per-dish nutrition.
-          GlycoCart is not medical advice and does not place orders or book tables.
+        <p className="text-sm text-ink-soft">
+          Restaurants, menus, prices and orders are live from your own Swiggy account,
+          through Swiggy&apos;s MCP. Carbs, fibre, protein and how well a dish fits are
+          estimates from its name, matched against Indian food composition tables, because
+          Swiggy publishes no per-dish nutrition. GlycoCart is not medical advice, and it
+          does not place orders or book tables.
         </p>
       </section>
     </div>
@@ -511,17 +512,14 @@ function AiSection() {
     >
       <label className="flex items-center justify-between gap-3 min-h-12 px-4">
         <span className="text-sm">Provider</span>
-        <span className="relative inline-flex items-center">
-          <select
-            value={ai.provider}
-            onChange={(e) => update({ provider: e.target.value as Provider, model: "" })}
-            className="appearance-none bg-transparent text-sm text-ink-soft text-right pr-6 py-2 min-h-11 outline-none focus-visible:ring-2 focus-visible:ring-leaf rounded-lg cursor-pointer"
-          >
-            <option value="nvidia">NVIDIA (free default)</option>
-            <option value="openrouter">OpenRouter (your key)</option>
-          </select>
-          <ChevronDown size={15} className="absolute right-0 text-ink-muted pointer-events-none" aria-hidden />
-        </span>
+        <select
+          value={ai.provider}
+          onChange={(e) => update({ provider: e.target.value as Provider, model: "" })}
+          className="picker min-h-11 min-w-0 cursor-pointer rounded-lg bg-transparent py-2 text-right text-sm font-medium"
+        >
+          <option value="nvidia">NVIDIA (free default)</option>
+          <option value="openrouter">OpenRouter (your key)</option>
+        </select>
       </label>
 
       <div className="px-4 py-3">
@@ -547,14 +545,9 @@ function AiSection() {
             aria-invalid={keyStatus === "malformed" || keyStatus === "rejected" || undefined}
             aria-describedby={keyHelpId}
             className={cn(
-              "bg-cream border rounded-xl pl-3 pr-12 py-2.5 min-h-11 text-sm font-mono w-full outline-none transition-colors",
-              keyStatus === "valid"
-                ? "border-leaf"
-                : keyStatus === "malformed" || keyStatus === "rejected"
-                  ? "border-ember"
-                  : needsKey
-                    ? "border-ember/60 focus:border-leaf"
-                    : "border-ink/10 focus:border-leaf"
+              "field !pr-12 font-mono",
+              keyStatus === "valid" && "!border-leaf",
+              (keyStatus === "malformed" || keyStatus === "rejected" || needsKey) && "!border-rust"
             )}
           />
           <button
@@ -571,8 +564,8 @@ function AiSection() {
           id={keyHelpId}
           aria-live="polite"
           className={cn(
-            "flex items-start gap-1.5 text-xs leading-relaxed mt-2",
-            keyMessage.tone === "bad" ? "text-ember-text" : keyMessage.tone === "good" ? "text-leaf-text" : "text-ink-muted"
+            "flex items-start gap-1.5 text-xs mt-2",
+            keyMessage.tone === "bad" ? "text-rust" : keyMessage.tone === "good" ? "text-leaf" : "text-ink-muted"
           )}
         >
           {keyStatus === "checking" && <Loader2 size={12} className="animate-spin mt-0.5 shrink-0" aria-hidden />}
@@ -584,7 +577,7 @@ function AiSection() {
             <button
               type="button"
               onClick={() => update({ provider: "nvidia", model: "" })}
-              className="inline-flex items-center min-h-11 px-4 rounded-full border border-ink/10 text-sm text-ink-soft hover:text-ink"
+              className="btn-line"
             >
               Use NVIDIA instead
             </button>
@@ -592,7 +585,7 @@ function AiSection() {
               href="https://openrouter.ai/keys"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 min-h-11 px-4 rounded-full text-sm text-leaf-text hover:bg-cream-deep/60"
+              className="btn-ghost !text-leaf"
             >
               Get an OpenRouter key <ExternalLink size={13} aria-hidden />
               <span className="sr-only">(opens in a new tab)</span>
@@ -606,7 +599,7 @@ function AiSection() {
           Model
         </span>
         {pickerBlocked ? (
-          <p className="mt-2 text-sm text-ink-muted leading-relaxed">
+          <p className="mt-2 text-sm text-ink-muted">
             {needsKey
               ? "Add an OpenRouter key to choose a model."
               : `Fix the API key to load ${providerName} models.`}
@@ -622,7 +615,7 @@ function AiSection() {
               isLoading={loadingModels}
             />
             {modelsError && (
-              <p className="text-xs text-ink-muted leading-relaxed mt-2">
+              <p className="text-xs text-ink-muted mt-2">
                 {modelsError}
                 {modelsBroken ? "" : " The default model still works."}
               </p>
@@ -681,7 +674,7 @@ function ModelCombobox({
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-labelledby={`${labelledBy} ${currentId}`}
-        className="flex w-full min-h-11 items-center gap-2 bg-cream border border-ink/10 rounded-xl px-3 py-2.5 text-sm hover:border-leaf transition-colors text-left"
+        className="field flex items-center gap-2 text-left hover:border-leaf"
       >
         <span id={currentId} className="flex-1 truncate">
           {isLoading ? "Loading models…" : selected ? selected.name : value || defaultLabel}
@@ -695,16 +688,16 @@ function ModelCombobox({
           <div
             role="dialog"
             aria-label="Choose a model"
-            className="absolute top-full mt-1 left-0 right-0 z-50 bg-cream border border-ink/10 rounded-xl shadow-lg overflow-hidden flex flex-col max-h-80"
+            className="absolute left-0 right-0 top-full z-50 mt-1 flex max-h-80 flex-col overflow-hidden rounded-xl border-[1.5px] border-edge bg-plate shadow-lg"
           >
-            <div className="p-2 border-b border-ink/10 bg-cream-warm">
-              <div className="flex items-center gap-2 bg-cream border border-ink/10 rounded-lg px-2 min-h-11 focus-within:border-leaf transition-colors">
+            <div className="border-b border-well p-2">
+              <div className="flex min-h-11 items-center gap-2 rounded-lg bg-ground px-2.5">
                 <Search size={14} className="text-ink-muted shrink-0" aria-hidden />
                 <input
                   autoFocus
                   type="search"
                   aria-label="Search models"
-                  className="bg-transparent border-none outline-none text-sm flex-1 min-w-0 py-2"
+                  className="min-w-0 flex-1 rounded border-none bg-transparent py-2 text-base"
                   placeholder="Search models…"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
@@ -767,13 +760,13 @@ function OptionRow({
       aria-pressed={active}
       className={cn(
         "w-full text-left flex flex-col gap-1 p-2.5 min-h-11 rounded-lg transition-colors",
-        active ? "bg-leaf-pale" : "hover:bg-cream-warm"
+        active ? "bg-leaf-pale" : "hover:bg-well"
       )}
     >
       <span className="flex items-center justify-between gap-2 w-full">
-        <span className="font-medium text-sm truncate flex-1">{name}</span>
+        <span className="font-semibold text-sm truncate flex-1">{name}</span>
         {price && (
-          <span className={cn("mono !text-xs shrink-0", price === "free" ? "text-leaf-text" : "text-ink-muted")}>
+          <span className={cn("shrink-0 text-xs", price === "free" ? "text-leaf" : "text-ink-muted")}>
             {price}
           </span>
         )}

@@ -1,8 +1,8 @@
 /**
  * Contrast gate for the design tokens, in BOTH themes.
  *
- * GlycoCart's users manage PCOS, prediabetes and type 2 diabetes — populations
- * with elevated rates of diabetic retinopathy and reduced contrast sensitivity.
+ * Some of the people GlycoCart is for manage type 2 diabetes, which brings a higher
+ * rate of retinopathy and reduced contrast sensitivity.
  * Low-contrast text is an accessibility failure aimed squarely at the people
  * the product exists for, so the palette is asserted, not eyeballed.
  *
@@ -44,41 +44,54 @@ function tokensFrom(block: string): Record<string, [number, number, number]> {
   return out;
 }
 
-const roots = [...css.matchAll(/:root\s*\{([\s\S]*?)\n\s*\}/g)].map((m) => m[1]);
-assert.equal(roots.length, 2, `expected a light and a dark :root block, found ${roots.length}`);
+const roots = [...css.matchAll(/:root\s*\{([\s\S]*?)\n\s*\}/g)]
+  .map((m) => m[1])
+  .filter((block) => block.includes("--ground:"));
+assert.equal(roots.length, 2, `expected a light and a dark palette, found ${roots.length}`);
 
 const light = tokensFrom(roots[0]);
 const dark = { ...light, ...tokensFrom(roots[1]) }; // dark overrides only what it redefines
 
-const SURFACES = ["cream", "cream-warm", "cream-deep"];
-const TEXT = ["ink", "ink-soft", "ink-muted", "leaf-text", "ember-text", "swiggy-text"];
+const SURFACES = ["ground", "plate", "well"];
+const TEXT = ["ink", "ink-soft", "ink-muted", "leaf", "turmeric", "rust", "swiggy-text"];
 const AA_NORMAL = 4.5;
+/** Outlines and drawn lines, which carry meaning without being text (WCAG 1.4.11). */
+const AA_SHAPE = 3;
 
 for (const [themeName, theme] of [["light", light], ["dark", dark]] as const) {
   const failures: string[] = [];
-  for (const t of TEXT) {
-    for (const s of SURFACES) {
-      assert.ok(theme[t], `${themeName}: missing token --${t}`);
-      assert.ok(theme[s], `${themeName}: missing token --${s}`);
-      const ratio = contrast(theme[t], theme[s]);
-      if (ratio < AA_NORMAL) failures.push(`${t} on ${s}: ${ratio.toFixed(2)}`);
-    }
-  }
-  assert.deepEqual(failures, [], `${themeName} theme fails WCAG AA:\n  ${failures.join("\n  ")}`);
+  const need = (fg: string, bg: string, floor: number) => {
+    assert.ok(theme[fg], `${themeName}: missing token --${fg}`);
+    assert.ok(theme[bg], `${themeName}: missing token --${bg}`);
+    const ratio = contrast(theme[fg], theme[bg]);
+    if (ratio < floor) failures.push(`${fg} on ${bg}: ${ratio.toFixed(2)}, needs ${floor}`);
+  };
+
+  for (const t of TEXT) for (const s of SURFACES) need(t, s, AA_NORMAL);
+  // The edge of a text box or an unselected choice, on every surface it sits on.
+  for (const s of SURFACES) need("edge", s, AA_SHAPE);
+  // The strokes that join a dish to its new place are drawn on the plate only.
+  for (const line of ["line-up", "line-down", "line-same"]) need(line, "plate", AA_SHAPE);
+
+  // Tinted grounds: the sample banner, selects and add buttons, problem notes.
+  need("ink", "turmeric-pale", AA_NORMAL);
+  need("turmeric", "turmeric-pale", AA_NORMAL);
+  need("leaf", "leaf-pale", AA_NORMAL);
+  need("ink", "leaf-pale", AA_NORMAL);
+  need("rust", "rust-pale", AA_NORMAL);
+  need("ink-soft", "rust-pale", AA_NORMAL);
 
   // Filled controls: the label must clear AA against its own fill. `on-accent`
-  // is deliberately theme-independent — following `ink` would put a near-white
-  // label on Swiggy orange at 2.16:1.
-  for (const fill of ["swiggy", "ember"]) {
-    const ratio = contrast(theme["on-accent"], theme[fill]);
-    assert.ok(
-      ratio >= AA_NORMAL,
-      `${themeName}: on-accent on ${fill} fill is ${ratio.toFixed(2)}, below ${AA_NORMAL}`
-    );
-  }
-  // The primary button is `bg-ink text-cream`, which flips with the theme.
-  const primary = contrast(theme["cream"], theme["ink"]);
-  assert.ok(primary >= AA_NORMAL, `${themeName}: primary button label is ${primary.toFixed(2)}`);
+  // is deliberately theme-independent: following `ink` would put a near-white
+  // label on Swiggy orange at 2.16:1. A selected choice is `on-fill` on leaf,
+  // and the button that empties a cart is `on-fill` on rust.
+  need("on-accent", "swiggy", AA_NORMAL);
+  need("on-fill", "leaf", AA_NORMAL);
+  need("on-fill", "rust", AA_NORMAL);
+  // The primary button is `bg-ink text-ground`, which flips with the theme.
+  need("ground", "ink", AA_NORMAL);
+
+  assert.deepEqual(failures, [], `${themeName} theme fails WCAG AA:\n  ${failures.join("\n  ")}`);
 }
 
 // Guard the specific regression this suite was written for: white on Swiggy

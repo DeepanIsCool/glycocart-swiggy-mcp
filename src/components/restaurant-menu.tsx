@@ -1,10 +1,11 @@
 "use client";
 
-import { preferenceRank } from "@/lib/preferences";
+import { compareDishes } from "@/lib/preferences";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import Link from "next/link";
-import { Loader2, X } from "lucide-react";
-import { DishCard, type ScoredItem } from "./dish-card";
+import { Loader2 } from "lucide-react";
+import { DishListSkeleton, DishRow, type ScoredItem } from "./dish-row";
+import { NoticeBar } from "./notice-bar";
+import { errorText, useAddToCart } from "./use-add-to-cart";
 import { cn } from "@/lib/utils";
 
 export interface MenuCategory {
@@ -12,33 +13,24 @@ export interface MenuCategory {
   items: ScoredItem[];
 }
 
-type Notice = { tone: "ok" | "error"; text: string; href?: string; cta?: string };
-
 const sectionId = (i: number) => `menu-section-${i}`;
 
 function prefersReducedMotion() {
   return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-/** The menu route returns `{ error: string }`; the Swiggy tool returns `{ error: { message } }`. */
-function errorText(data: unknown, fallback: string): string {
-  const e = (data as { error?: unknown; message?: unknown } | null)?.error;
-  if (typeof e === "string" && e) return e;
-  const m = (e as { message?: unknown } | undefined)?.message;
-  if (typeof m === "string" && m) return m;
-  const top = (data as { message?: unknown } | null)?.message;
-  if (typeof top === "string" && top) return top;
-  return fallback;
-}
-
 /**
- * A restaurant menu where every dish carries a glucose forecast for the person
- * reading it.
+ * A restaurant menu where every dish says how well it fits the person reading
+ * it.
  *
  * "Best for you" is the reason this page exists: Swiggy can sort a menu by
- * popularity or price, but not by what it will do to *your* blood sugar. It
- * flattens every loaded category and ranks by fit, so the top of the list is
- * the answer rather than something to hunt for.
+ * popularity or price, but not by one person's health details. It flattens
+ * every loaded category and ranks by fit, so the top of the list is the answer
+ * rather than something to hunt for.
+ *
+ * The diet switch follows the same rule as the search: for a vegan, a dish that
+ * names dairy or egg goes too, not only what Swiggy marks non-veg. Switched off,
+ * those dishes are back, marked, and below everything the person can eat.
  */
 export function RestaurantMenu({
   restaurantId,
@@ -46,7 +38,9 @@ export function RestaurantMenu({
   hasMore,
   totalCategories,
   addressMissing,
-  defaultVegOnly = false
+  defaultVegOnly = false,
+  vegan = false,
+  dietCheck
 }: {
   restaurantId: string;
   initial: MenuCategory[];
@@ -56,6 +50,9 @@ export function RestaurantMenu({
   addressMissing?: boolean;
   /** Starts on veg-only for a vegetarian, vegan or Jain profile. */
   defaultVegOnly?: boolean;
+  vegan?: boolean;
+  /** What the diet check can't see, said above the list. */
+  dietCheck?: string;
 }) {
   const [categories, setCategories] = useState(initial);
   const [page, setPage] = useState(1);
@@ -64,11 +61,12 @@ export function RestaurantMenu({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [sort, setSort] = useState<"menu" | "best">("menu");
   const [vegOnly, setVegOnly] = useState(defaultVegOnly);
-  const [notice, setNotice] = useState<Notice | null>(null);
-  const adding = useRef(false);
+  const { add, notice, dismiss } = useAddToCart({
+    ready: !addressMissing,
+    viewCart: { href: "/cart", label: "Open cart" }
+  });
   const [active, setActive] = useState(0);
 
-  const chipBarRef = useRef<HTMLElement>(null);
   const chipScrollRef = useRef<HTMLDivElement>(null);
   const chipRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
@@ -99,71 +97,26 @@ export function RestaurantMenu({
     }
   }
 
-  async function addToCart(item: ScoredItem) {
-    // Each add reads the cart, merges, and writes the whole cart back, so two
-    // overlapping adds can drop the first dish. One at a time.
-    if (adding.current) return;
-    if (addressMissing) {
-      setNotice({ tone: "error", text: "Pick a delivery address first.", href: "/settings", cta: "Settings" });
-      return;
-    }
-    setNotice(null);
-    adding.current = true;
-    try {
-      const res = await fetch("/api/cart", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          restaurantId: item.restaurant_id,
-          restaurantName: item.restaurant_name,
-          menuItemId: item.id,
-          quantity: 1,
-          mode: "add"
-        })
-      });
-      const data = await res.json().catch(() => ({}));
-      if (data?.conflict === "different_restaurant") {
-        setNotice({
-          tone: "error",
-          text: `Your cart already has items from ${data.current_restaurant}. Swiggy carts hold one restaurant at a time, so empty it first.`,
-          href: "/cart",
-          cta: "Open cart"
-        });
-        return;
-      }
-      if (!res.ok || data?.success === false) {
-        setNotice({ tone: "error", text: errorText(data, "Couldn't add that to your cart.") });
-        return;
-      }
-      setNotice({ tone: "ok", text: `Added ${item.name} to your Swiggy cart.`, href: "/cart", cta: "View cart" });
-    } catch {
-      setNotice({ tone: "error", text: "Couldn't reach Swiggy. Try again." });
-    } finally {
-      adding.current = false;
-    }
-  }
-
   // Confirmations clear themselves; errors stay until dismissed or replaced.
   useEffect(() => {
-    if (!notice || notice.tone !== "ok") return;
-    const t = window.setTimeout(() => setNotice(null), 5000);
+    if (notice?.tone !== "success") return;
+    const t = window.setTimeout(dismiss, 5000);
     return () => window.clearTimeout(t);
-  }, [notice]);
+  }, [notice, dismiss]);
 
   const filtered = useMemo(
     () =>
       categories
-        .map((c) => ({ ...c, items: vegOnly ? c.items.filter((i) => i.is_veg) : c.items }))
+        .map((c) => ({ ...c, items: vegOnly ? c.items.filter((i) => i.is_veg && !i.diet_conflict) : c.items }))
         .filter((c) => c.items.length > 0),
     [categories, vegOnly]
   );
 
   const ranked = useMemo(() => {
     const all = filtered.flatMap((c) => c.items);
-    const scored = all.filter((i) => i.glycemic);
-    // Avoid-list matches rank below every clean dish, whatever their score.
-    scored.sort((a, b) => preferenceRank(b) - preferenceRank(a));
-    return scored;
+    // Dishes on the avoid list, and any their diet rules out, rank below every
+    // clean one, whatever their score.
+    return all.filter((i) => i.glycemic).sort(compareDishes);
   }, [filtered]);
 
   const totalItems = filtered.reduce((n, c) => n + c.items.length, 0);
@@ -176,7 +129,14 @@ export function RestaurantMenu({
     let frame = 0;
     const update = () => {
       frame = 0;
-      const line = (chipBarRef.current?.getBoundingClientRect().bottom ?? 0) + 8;
+      const first = document.getElementById(sectionId(0));
+      if (!first) return;
+      // The line sits just past the point where a jump leaves a section, so the
+      // chip that was pressed is the one marked, at any text size.
+      const line =
+        parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) +
+        parseFloat(getComputedStyle(first).scrollMarginTop) +
+        4;
       let current = 0;
       for (let i = 0; i < sectionCount; i++) {
         const el = document.getElementById(sectionId(i));
@@ -236,21 +196,22 @@ export function RestaurantMenu({
           </Toggle>
         </div>
         <Toggle active={vegOnly} onClick={() => setVegOnly(!vegOnly)}>
-          Veg only
+          {vegan ? "Vegan only" : "Veg only"}
         </Toggle>
       </div>
+
+      {dietCheck && <p className="mb-4 text-sm text-ink-soft">{dietCheck}</p>}
 
       {/* Section jump bar. A Swiggy menu runs to dozens of sections; without
           this the only way to reach desserts was to scroll past everything. */}
       {showSectionNav && (
         <nav
-          ref={chipBarRef}
           aria-label="Menu sections"
-          className="sticky top-[var(--appbar-h)] z-10 -mx-5 md:-mx-10 mb-4 border-b border-ink/10 bg-cream/95 backdrop-blur-md"
+          className="sticky top-[var(--appbar-h)] z-10 -mx-4 mb-4 bg-ground sm:-mx-8 lg:top-[calc(var(--appbar-h)+var(--topnav-h))]"
         >
           <div
             ref={chipScrollRef}
-            className="relative flex gap-2 overflow-x-auto px-5 md:px-10 py-1.5 scrollbar-none"
+            className="scrollbar-none relative flex gap-2 overflow-x-auto px-4 py-2 sm:px-8"
           >
             {filtered.map((cat, i) => (
               <button
@@ -261,13 +222,7 @@ export function RestaurantMenu({
                 type="button"
                 onClick={() => jumpTo(i)}
                 aria-current={active === i ? "location" : undefined}
-                className={cn(
-                  "shrink-0 inline-flex items-center gap-1.5 min-h-11 rounded-full border px-4 text-sm whitespace-nowrap transition-colors motion-reduce:transition-none",
-                  "focus-ring",
-                  active === i
-                    ? "bg-ink text-cream border-ink font-medium"
-                    : "bg-cream-warm border-ink/10 text-ink-soft hover:text-ink"
-                )}
+                className={cn("chip shrink-0 gap-1.5 whitespace-nowrap", active === i && "chip-on")}
               >
                 <span className="max-w-[14rem] truncate">{cat.title}</span>
                 <span className="tabular-nums text-xs">
@@ -283,10 +238,10 @@ export function RestaurantMenu({
 
       {totalItems === 0 && (
         <EmptyCard
-          title={vegOnly ? "No vegetarian dishes yet" : "This menu came back empty"}
+          title={vegOnly ? `No ${vegan ? "vegan" : "vegetarian"} dishes yet` : "This menu came back empty"}
           action={
             vegOnly ? (
-              <button type="button" onClick={() => setVegOnly(false)} className={cn(SECONDARY_BTN, "focus-ring")}>
+              <button type="button" onClick={() => setVegOnly(false)} className="btn-line">
                 Show all dishes
               </button>
             ) : null
@@ -295,35 +250,43 @@ export function RestaurantMenu({
           {vegOnly
             ? more
               ? "None in the sections loaded so far. Load more of the menu below, or show everything."
-              : "This restaurant lists no vegetarian dishes."
+              : vegan
+                ? "Every dish here is marked non-veg, or names dairy or egg."
+                : "This restaurant lists no vegetarian dishes."
             : "Swiggy returned no dishes for this restaurant. It may be updating its menu."}
         </EmptyCard>
       )}
 
       {sort === "best" && totalItems > 0 ? (
         <>
-          <p className="text-sm text-ink-muted leading-relaxed mb-3">
-            Ranked by estimated fit for your profile. {ranked.length} of {totalItems} dishes could be
-            scored; the rest are left out because we won&apos;t rank what we can&apos;t score.
+          <p className="text-sm text-ink-muted mb-3">
+            {ranked.length} of {totalItems} dishes could be scored, best fit for your details first. The rest are left out
+            here, because GlycoCart does not rank what it can&apos;t score.
             {more && " Only the sections loaded so far are ranked."}
           </p>
           {ranked.length === 0 ? (
             <EmptyCard
               title="Nothing here could be scored"
               action={
-                <button type="button" onClick={() => setSort("menu")} className={cn(SECONDARY_BTN, "focus-ring")}>
+                <button type="button" onClick={() => setSort("menu")} className="btn-line">
                   Show menu order
                 </button>
               }
             >
-              None of the loaded dishes matched our food tables, so there&apos;s no ranking to show.
-              You can still read them, unscored, in menu order.
+              None of the loaded dishes is in the food tables, so there&apos;s no ranking to show. You can still read them
+              in menu order.
             </EmptyCard>
           ) : (
-            <ol className="space-y-2" aria-label="Dishes ranked for you">
+            <ol className="plate rows px-2.5 sm:px-4" aria-label="Dishes, best fit first">
               {ranked.map((item, i) => (
                 <li key={`${item.id ?? item.name}-${i}`}>
-                  <DishCard item={item} rank={i + 1} onAddToCart={addToCart} showMenuLink={false} />
+                  <DishRow
+                    item={item}
+                    rank={item.diet_conflict ? undefined : i + 1}
+                    onAdd={add}
+                    showKitchen={false}
+                    showMenuLink={false}
+                  />
                 </li>
               ))}
             </ol>
@@ -336,23 +299,25 @@ export function RestaurantMenu({
               key={`${cat.title}-${ci}`}
               id={sectionId(ci)}
               aria-labelledby={`${sectionId(ci)}-title`}
-              className="scroll-mt-[calc(var(--appbar-h)+4.25rem)]"
+              className="scroll-mt-[calc(var(--appbar-h)+4.5rem)]"
             >
               <h2
                 id={`${sectionId(ci)}-title`}
                 tabIndex={-1}
-                className="flex items-baseline justify-between gap-3 mb-2.5 focus:outline-none"
+                className="mb-2 flex items-baseline justify-between gap-3 outline-none"
               >
-                <span className="text-sm font-medium text-ink-soft min-w-0">{cat.title}</span>
+                <span className="min-w-0 text-lg font-semibold">{cat.title}</span>
                 <span className="text-xs text-ink-muted tabular-nums shrink-0">
                   {cat.items.length} {cat.items.length === 1 ? "dish" : "dishes"}
                 </span>
               </h2>
-              <div className="space-y-2">
+              <ul className="plate rows px-2.5 sm:px-4">
                 {cat.items.map((item, i) => (
-                  <DishCard key={`${item.id ?? item.name}-${i}`} item={item} onAddToCart={addToCart} showMenuLink={false} />
+                  <li key={`${item.id ?? item.name}-${i}`}>
+                    <DishRow item={item} onAdd={add} showKitchen={false} showMenuLink={false} />
+                  </li>
                 ))}
-              </div>
+              </ul>
             </section>
           ))}
         </div>
@@ -360,22 +325,13 @@ export function RestaurantMenu({
 
       {more && (
         <div className="mt-6">
-          {/* Placeholders in the shape of dish cards while the next page loads. */}
           {loading && (
-            <div className="space-y-2 mb-3" aria-hidden>
-              {[0, 1].map((i) => (
-                <div key={i} className="card-solid p-3 flex items-start gap-3">
-                  <span className="size-14 rounded-xl bg-cream-deep shrink-0 animate-pulse motion-reduce:animate-none" />
-                  <span className="flex-1 space-y-2 pt-1">
-                    <span className="block h-3.5 w-2/3 rounded skeleton" />
-                    <span className="block h-3 w-1/3 rounded skeleton" />
-                  </span>
-                </div>
-              ))}
+            <div className="mb-3">
+              <DishListSkeleton rows={2} />
             </div>
           )}
           {loadError && (
-            <p role="alert" className="text-sm text-ember-text mb-2">
+            <p role="alert" className="text-sm text-rust mb-2">
               {loadError}
             </p>
           )}
@@ -384,12 +340,9 @@ export function RestaurantMenu({
             onClick={loadMore}
             disabled={loading}
             aria-busy={loading}
-            className={cn(
-              "w-full min-h-11 inline-flex items-center justify-center gap-2 rounded-full border border-ink/10 bg-cream-warm px-5 text-sm font-medium text-ink-soft transition-colors hover:bg-cream-deep/60 hover:text-ink disabled:cursor-wait",
-              "focus-ring"
-            )}
+            className="btn-line w-full"
           >
-            {loading && <Loader2 size={15} className="animate-spin motion-reduce:animate-none" aria-hidden />}
+            {loading && <Loader2 size={15} className="animate-spin " aria-hidden />}
             {loading ? "Loading more of the menu…" : loadError ? "Try again" : "Load more of the menu"}
           </button>
           {sectionProgress && (
@@ -400,58 +353,18 @@ export function RestaurantMenu({
 
       {/* Cart feedback floats above the tab bar. It used to render at the top
           of the menu, out of sight for anyone who had scrolled to a dish. */}
-      <div
-        role="status"
-        aria-live="polite"
-        className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--nav-h)+0.75rem)] z-30 px-4"
-      >
-        {notice && (
-          <div className="pointer-events-auto max-w-2xl mx-auto card-solid flex items-center gap-2 py-1.5 pl-4 pr-1.5">
-            <p
-              className={cn(
-                "flex-1 min-w-0 text-sm leading-snug py-1.5",
-                notice.tone === "error" ? "text-ember-text" : "text-ink-soft"
-              )}
-            >
-              {notice.text}
-            </p>
-            {notice.href && notice.cta && (
-              <Link
-                href={notice.href}
-                className={cn(
-                  "shrink-0 inline-flex items-center min-h-11 rounded-full px-3 text-sm font-medium text-leaf-text hover:bg-cream-deep/60",
-                  "focus-ring"
-                )}
-              >
-                {notice.cta}
-              </Link>
-            )}
-            <button
-              type="button"
-              onClick={() => setNotice(null)}
-              aria-label="Dismiss"
-              className={cn(
-                "shrink-0 inline-flex items-center justify-center size-11 rounded-full text-ink-muted hover:text-ink hover:bg-cream-deep/60",
-                "focus-ring"
-              )}
-            >
-              <X size={16} aria-hidden />
-            </button>
-          </div>
-        )}
+      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--nav-h)+0.75rem)] z-30 flex justify-center px-4">
+        {notice && <NoticeBar notice={notice} onDismiss={dismiss} />}
       </div>
     </div>
   );
 }
 
-const SECONDARY_BTN =
-  "inline-flex items-center justify-center min-h-11 rounded-full border border-ink/10 bg-cream px-4 text-sm font-medium text-ink-soft hover:text-ink hover:bg-cream-deep/60 transition-colors";
-
 function EmptyCard({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
   return (
-    <div className="card-solid p-5 mb-4">
-      <p className="font-medium mb-1">{title}</p>
-      <p className="text-sm text-ink-muted leading-relaxed">{children}</p>
+    <div className="plate p-5 mb-4">
+      <p className="font-semibold mb-1">{title}</p>
+      <p className="text-sm text-ink-soft">{children}</p>
       {action && <div className="mt-4">{action}</div>}
     </div>
   );
@@ -471,13 +384,7 @@ function Toggle({
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={cn(
-        "inline-flex items-center min-h-11 rounded-full border px-4 text-sm transition-colors motion-reduce:transition-none",
-        "focus-ring",
-        active
-          ? "bg-leaf-pale border-leaf/30 text-leaf-text font-medium"
-          : "bg-cream-warm border-ink/10 text-ink-muted hover:text-ink"
-      )}
+      className={cn("chip", active && "chip-on")}
     >
       {children}
     </button>

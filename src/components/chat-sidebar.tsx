@@ -128,13 +128,13 @@ export function ChatSidebar({
 
   const list = (
     <div className="flex flex-col h-full min-h-0">
-      <div className="flex items-center justify-between pl-4 pr-1 h-14 shrink-0 border-b border-ink/8">
-        <h2 className="text-sm font-medium text-ink">Chats</h2>
+      <div className="flex items-center justify-between pl-4 pr-1 h-14 shrink-0 border-b border-well">
+        <h2 className="text-sm font-semibold text-ink">Chats</h2>
         <div className="flex items-center">
           <button
             type="button"
             onClick={onNew}
-            className={cn("app-bar-action", "focus-ring")}
+            className="app-bar-action"
             aria-label="New chat"
           >
             <MessageSquarePlus size={18} aria-hidden />
@@ -142,7 +142,7 @@ export function ChatSidebar({
           <button
             type="button"
             onClick={onClose}
-            className={cn("app-bar-action md:hidden", "focus-ring")}
+            className="app-bar-action md:hidden"
             aria-label="Close chat history"
           >
             <X size={18} aria-hidden />
@@ -166,12 +166,12 @@ export function ChatSidebar({
         )}
 
         {loadFailed && (
-          <div className="p-2 text-sm text-ink-muted leading-relaxed" role="alert">
+          <div className="p-2 text-sm text-ink-muted " role="alert">
             <p>Couldn&apos;t load your saved chats.</p>
             <button
               type="button"
               onClick={() => setRetryKey((k) => k + 1)}
-              className={cn("btn-ghost -ml-3 mt-1 min-h-11 text-ink", "focus-ring")}
+              className="btn-ghost -ml-3 mt-1 min-h-11 text-ink"
             >
               <RotateCw size={14} aria-hidden /> Try again
             </button>
@@ -179,13 +179,13 @@ export function ChatSidebar({
         )}
 
         {deleteError && (
-          <p className="p-2 text-sm text-ember-text" role="alert">
+          <p className="p-2 text-sm text-rust" role="alert">
             {deleteError}
           </p>
         )}
 
         {!loadFailed && sessions?.length === 0 && (
-          <p className="text-sm text-ink-muted p-2 leading-relaxed">
+          <p className="text-sm text-ink-muted p-2 ">
             No saved chats yet. Ask something and it&apos;ll appear here.
           </p>
         )}
@@ -199,18 +199,18 @@ export function ChatSidebar({
                 key={s.id}
                 className={cn(
                   "group flex items-center gap-1 rounded-lg mb-0.5",
-                  active ? "bg-leaf-pale/50" : "hover:bg-cream-deep"
+                  active ? "bg-leaf-pale/50" : "hover:bg-well"
                 )}
               >
                 <button
                   type="button"
                   onClick={() => onSelect(s.id)}
                   aria-current={active ? "true" : undefined}
-                  className={cn("flex-1 min-w-0 text-left px-3 py-2.5 rounded-lg", "focus-ring")}
+                  className="flex-1 min-w-0 text-left px-3 py-2.5 rounded-lg"
                 >
                   {/* Two lines, wrapping on words. A single truncated line cut most
                       real titles mid-word: "Show me open restaurants near my h…" */}
-                  <span className="block text-sm leading-snug line-clamp-2 break-words">{s.title}</span>
+                  <span className="text-sm leading-snug line-clamp-2 break-words">{s.title}</span>
                   <span className="block text-xs text-ink-muted mt-0.5">{formatWhen(s.updatedAt)}</span>
                 </button>
                 <button
@@ -218,12 +218,11 @@ export function ChatSidebar({
                   onClick={() => remove(s)}
                   aria-label={confirming ? `Confirm delete: ${s.title}` : `Delete chat: ${s.title}`}
                   className={cn(
-                    "shrink-0 min-w-11 h-11 mr-0.5 rounded-full inline-flex items-center justify-center transition-colors",
+                    "shrink-0 min-w-11 h-11 mr-0.5 rounded-lg inline-flex items-center justify-center transition-colors",
                     confirming
-                      ? "px-3 text-xs font-medium text-ember-text bg-ember/10"
+                      ? "px-3 text-xs font-semibold text-rust bg-rust/10"
                       : // Always visible on touch, where there is no hover to reveal it.
-                        "text-ink-muted hover:text-ember-text md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100",
-                    "focus-ring"
+                        "text-ink-muted hover:text-rust md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100"
                   )}
                 >
                   {confirming ? "Delete" : <Trash2 size={15} aria-hidden />}
@@ -250,7 +249,7 @@ export function ChatSidebar({
       >
         <div
           className={cn(
-            "absolute inset-0 bg-ink/40 transition-opacity duration-300 motion-reduce:transition-none",
+            "absolute inset-0 bg-ink/40 transition-opacity duration-300 ",
             open ? "opacity-100" : "opacity-0"
           )}
           onClick={onClose}
@@ -261,8 +260,8 @@ export function ChatSidebar({
           aria-modal="true"
           aria-label="Chat history"
           className={cn(
-            "absolute inset-y-0 left-0 w-[80%] max-w-xs bg-cream border-r border-ink/10 shadow-xl",
-            "transition-[transform,visibility] duration-300 ease-out motion-reduce:transition-none",
+            "absolute inset-y-0 left-0 w-[80%] max-w-xs bg-ground border-r border-well shadow-xl",
+            "transition-[transform,visibility] duration-300 ease-out ",
             open ? "translate-x-0 visible" : "-translate-x-full invisible"
           )}
           style={{
@@ -277,7 +276,7 @@ export function ChatSidebar({
 
       {/* Docked on wide screens */}
       <aside
-        className="hidden md:flex flex-col w-72 shrink-0 border-r border-ink/10 bg-cream-warm/40"
+        className="hidden md:flex flex-col w-72 shrink-0 border-r border-well bg-plate/40"
         aria-label="Chat history"
       >
         {list}

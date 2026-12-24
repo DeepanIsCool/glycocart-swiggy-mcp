@@ -40,7 +40,7 @@ export function splitOrderedItems(summary: unknown): string[] {
 }
 
 /**
- * Retrospective estimate: what that past order probably did to their glucose.
+ * Retrospective estimate: what that past order probably held.
  * Carbs count every unit: "3 x Butter Naan" was scored as one naan, so the
  * daily budget under-read exactly the orders that mattered most.
  */
@@ -83,7 +83,7 @@ export function buildOrderTools(client: Client, profile: UserProfile) {
   return {
     get_food_orders: tool({
       description:
-        "The user's Swiggy order history, each with a retrospective glucose estimate. Use for 'what have I been eating', spotting patterns, or checking an active delivery. Set activeOnly for current orders only.",
+        "The user's Swiggy order history, each with an estimate of its carbs. Use for 'what have I been eating', spotting patterns, or checking an active delivery. Set activeOnly for current orders only.",
       parameters: z.object({
         addressId: z.string().optional().describe("defaults to the saved delivery address"),
         activeOnly: z.boolean().optional()

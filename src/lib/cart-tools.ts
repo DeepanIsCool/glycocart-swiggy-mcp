@@ -6,6 +6,7 @@ import { callSwiggyRaw, unwrapSwiggy } from "./swiggy-tools";
 import { predictGlucoseResponse } from "./glycemic";
 import { estimateNutrition, dishFromEstimate } from "./nutrition-estimate";
 import type { UserProfile } from "./profile";
+import { softCarbCap } from "./daily-log";
 import { swiggyImageUrl } from "./swiggy-image";
 
 /**
@@ -26,7 +27,7 @@ export interface CartLine {
   price?: number;
 }
 
-/** Combined estimated glucose load for everything in the cart. */
+/** Combined estimated carbs and calories for everything in the cart. */
 function summariseCartGlucose(items: any[], profile: UserProfile) {
   let scored = 0;
   let unscored = 0;
@@ -56,11 +57,13 @@ function summariseCartGlucose(items: any[], profile: UserProfile) {
     unscored_items: unscored,
     total_carbs_g: Math.round(carbs),
     total_calories: Math.round(calories),
+    // A day's rough carb allowance, so a cart's carbs have something to be read against.
+    day_carbs_g: softCarbCap(profile),
     highest_single_item_peak_mg_dl: worstPeak || null,
     note:
       unscored > 0
-        ? `${unscored} item(s) could not be estimated and are excluded from these totals — say so.`
-        : "Estimated from dish names, not measured. Peaks are per-item, not additive."
+        ? `${unscored} item(s) could not be estimated and are excluded from these totals, so say so.`
+        : "Estimated from dish names, not measured."
   };
 }
 
@@ -169,7 +172,7 @@ export function buildCartTools(client: Client, profile: UserProfile, memory?: Ca
   return {
     get_food_cart: tool({
       description:
-        "Get the user's current Swiggy cart with real pricing and the combined estimated glucose load. Call before suggesting changes so you know what's already in it.",
+        "Get the user's current Swiggy cart with real pricing and the combined estimated carbs and calories. Call before suggesting changes so you know what's already in it.",
       parameters: z.object({
         addressId: z.string().optional().describe("ignored when the user has a saved default address")
       }),

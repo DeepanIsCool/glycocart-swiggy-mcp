@@ -37,6 +37,19 @@ const ARCHETYPES: { keywords: string[]; label: string; macros: Omit<NutritionEst
     macros: { calories: 650, carbs: 80, protein: 24, fat: 24, fiber: 3, gi: 62, gl: 49.6 }
   },
   {
+    // Plain rice was unscored, or read as brown rice on the shared word "rice".
+    // Same figures as the Jeera Rice row, the closest thing in the table.
+    keywords: [
+      "steamed rice", "steam rice", "plain rice", "boiled rice", "white rice", "basmati rice",
+      "jeera rice", "lemon rice", "curd rice", "ghee rice"
+    ],
+    label: "plain rice",
+    macros: {
+      calories: DISHES.d_jeera_rice.calories, carbs: DISHES.d_jeera_rice.carbs, protein: DISHES.d_jeera_rice.protein,
+      fat: DISHES.d_jeera_rice.fat, fiber: DISHES.d_jeera_rice.fiber, gi: DISHES.d_jeera_rice.gi, gl: DISHES.d_jeera_rice.gl
+    }
+  },
+  {
     keywords: ["naan", "kulcha", "paratha", "bhatura", "puri", "poori"],
     label: "refined-flour bread",
     macros: { calories: 320, carbs: 52, protein: 8, fat: 10, fiber: 2, gi: 71, gl: 36.9 }
@@ -160,7 +173,7 @@ const ARCHETYPES: { keywords: string[]; label: string; macros: Omit<NutritionEst
     macros: { calories: 70, carbs: 7, protein: 3, fat: 2, fiber: 0, gi: 12, gl: 0.8 }
   },
   {
-    keywords: ["fish", "prawn", "pomfret", "surmai", "crab", "egg", "omelette", "bhurji"],
+    keywords: ["fish", "prawn", "pomfret", "surmai", "crab", "egg", "omelette"],
     label: "seafood / egg protein",
     macros: { calories: 300, carbs: 5, protein: 34, fat: 16, fiber: 0, gi: 5, gl: 0.3 }
   },
@@ -177,6 +190,15 @@ const ARCHETYPES: { keywords: string[]; label: string; macros: Omit<NutritionEst
 ];
 
 const CATALOG = Object.values(DISHES);
+
+/**
+ * Whole grains that make a row what it is. A name that shares only the other
+ * word is a different food: "Steamed Rice" is not Brown Rice, and a Rumali Roti
+ * is not a Ragi Roti.
+ */
+const GRAINS = ["brown", "ragi", "millet", "quinoa", "oats", "foxtail"];
+
+const DRINK = /\b(chai|tea|coffee)\b/g;
 
 /**
  * Portion and marketing words that trail a real Swiggy dish name without saying
@@ -240,18 +262,31 @@ export function estimateNutrition(name: string, description = ""): NutritionEsti
   //    the other direction — the NAME's own head noun must be a word the catalog
   //    dish actually contains.
   const head = headNoun(n);
+  const nameWords = new Set(n.split(" "));
 
-  let best: { dish: Dish; score: number } | null = null;
+  let best: { dish: Dish; score: number; end: number } | null = null;
   for (const dish of CATALOG) {
     const dishName = normalize(dish.name);
-    const dishWords = dishName.split(" ").filter((w) => w.length > 3);
+    // A bracket in the table explains the row ("Rajma (Kidney Beans Curry)"), so
+    // it can agree with the head noun but is not a word the name has to have.
+    const dishWords = normalize(dish.name.replace(/\(.*?\)/g, " "))
+      .split(" ")
+      .filter((w) => w.length > 2 && !PORTION_WORDS.has(w));
     if (!dishWords.length) continue;
 
     if (head && !dishName.includes(head)) continue; // different kind of dish
 
-    const hits = dishWords.filter((w) => n.includes(w)).length;
-    const score = hits / dishWords.length;
-    if (score >= 0.5 && (!best || score > best.score)) best = { dish, score };
+    // Half the words used to be enough, so one shared word made a match.
+    const grains = dishWords.filter((w) => GRAINS.includes(w));
+    if (grains.length && !grains.some((w) => nameWords.has(w))) continue;
+
+    const hits = dishWords.filter((w) => n.includes(w));
+    const score = hits.length / dishWords.length;
+    if (score > 0.5 && (!best || score > best.score)) {
+      // Where the matched words stop in the name; the head noun is one of them.
+      const end = Math.max(...[...hits, head ?? hits[0]].map((w) => n.lastIndexOf(w) + w.length));
+      best = { dish, score, end };
+    }
   }
 
   // 2. Archetype from the NAME, by head noun — a keyword late in the name
@@ -280,18 +315,20 @@ export function estimateNutrition(name: string, description = ""): NutritionEsti
   };
 
   const fromName = pick(n, true);
+
+  // "Masala Chai" is a drink, not a masala, and nothing in the tables covers
+  // milky tea or coffee. A later word still wins: a coffee cake is a cake.
+  const drinkEnd = Math.max(-1, ...[...n.matchAll(DRINK)].map((m) => m.index + m[0].length));
+  if (drinkEnd > (fromName?.end ?? -1)) return null;
+
   // Only fall back to the description, and there take the FIRST keyword —
   // menu blurbs lead with the dish type ("Burger filled with…").
   const arch = fromName ?? pick(normalize(description), false);
 
   // A later, more specific archetype keyword in the NAME beats a loose catalog
   // match. A description-derived archetype never outranks a real catalog hit.
-  if (best && fromName) {
-    const catalogHead = headNoun(normalize(best.dish.name));
-    const catalogAt = catalogHead ? n.lastIndexOf(catalogHead) + catalogHead.length : -1;
-    if (fromName.end > catalogAt) {
-      return { ...fromName.a.macros, confidence: "archetype", basis: `category estimate: ${fromName.a.label}` };
-    }
+  if (best && fromName && fromName.end > best.end) {
+    return { ...fromName.a.macros, confidence: "archetype", basis: `category estimate: ${fromName.a.label}` };
   }
 
   if (best) return toEstimate(best.dish, "matched", `composition table match: ${best.dish.name}`);

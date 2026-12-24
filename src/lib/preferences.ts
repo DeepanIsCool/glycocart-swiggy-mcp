@@ -54,21 +54,111 @@ export function wantsVegOnly(dietary: string[]): boolean {
   return (dietary ?? []).some((d) => /^(vegetarian|vegan|jain)$/i.test(d.trim()));
 }
 
-/** A dish the stated diet rules out. Unknown veg status is not a conflict. */
-export function dietConflict(isVeg: boolean | undefined, dietary: string[]): boolean {
-  return isVeg === false && wantsVegOnly(dietary);
+/**
+ * Dairy and egg, as dish names write them. Swiggy's veg flag puts paneer, curd
+ * and ghee on the vegetarian side, so a vegan's first result was Paneer Tikka.
+ */
+const DAIRY_OR_EGG =
+  /\b(paneer|cheese|cheesy|butter|ghee|cream|creamy|malai|makhani|makhanwala|curd|dahi|yog(?:h)?urt|raita|lassi|buttermilk|chaas|milk|milkshakes?|kheer|khoya|mawa|rabdi|rabri|shrikhand|kulfi|rasmalai|rasgulla|gulab jamun|peda|barfi|burfi|sandesh|feta|mozzarella|egg|eggs|omelette|omelet|anda|mayo|mayonnaise)\b/i;
+// Plant versions of the same words. Removed before the check, so "Peanut Butter
+// and Cheese" still counts.
+const PLANT = /\b(peanut|almond|cashew|soy|soya|oat|coconut|vegan)[- ](butter|milk(?:shakes?)?|cream|curd|yog(?:h)?urt|cheese|mayo|mayonnaise|paneer)\b/gi;
+
+/** Names a Jain diet leaves out. Flagged for the person to see, never hidden. */
+const JAIN_FLAGS: [string, RegExp][] = [
+  ["onion", /\b(onions?|pyaz|pyaaz)\b/i],
+  ["garlic", /\b(garlic|lasun|lehsun|lasooni|lahsuni)\b/i],
+  ["potato", /\b(potato(?:es)?|aloo|alu|batata|fries)\b/i]
+];
+
+const follows = (dietary: string[], diet: RegExp) => (dietary ?? []).some((d) => diet.test(d.trim()));
+export const isVegan = (dietary: string[]): boolean => follows(dietary, /^vegan$/i);
+const isJain = (dietary: string[]): boolean => follows(dietary, /^jain$/i);
+
+/**
+ * Why the stated diet rules a dish out, in words that fit after "Left out,", or
+ * null when it doesn't. Unknown veg status is not a conflict. The vegan check is
+ * by name only: ghee in a dal is invisible here, and `dietCaveat` says so next
+ * to every list ranked for a vegan.
+ */
+export function dietConflictReason(isVeg: boolean | undefined, dietary: string[], name = ""): string | null {
+  if (isVeg === false && wantsVegOnly(dietary)) return "not vegetarian";
+  if (isVegan(dietary) && DAIRY_OR_EGG.test(name.replace(PLANT, " "))) return "dairy or egg in the name";
+  return null;
+}
+
+/** A dish the stated diet rules out. */
+export function dietConflict(isVeg: boolean | undefined, dietary: string[], name = ""): boolean {
+  return dietConflictReason(isVeg, dietary, name) !== null;
+}
+
+/** For a Jain profile, which of onion, garlic and potato the name mentions. */
+export function dietFlags(name: string, dietary: string[]): string[] {
+  if (!isJain(dietary)) return [];
+  return JAIN_FLAGS.filter(([, re]) => re.test(name ?? "")).map(([word]) => word);
+}
+
+/** What the checks above cannot see, for the person. Null for a diet that Swiggy's own veg mark covers. */
+export function dietCaveat(dietary: string[]): string | null {
+  const said = [
+    isVegan(dietary) && "Vegan is judged by a dish's name, so a kitchen may still use ghee.",
+    isJain(dietary) && "Onion, garlic and potato are looked for in a dish's name, so a kitchen may still use them."
+  ].filter(Boolean);
+  return said.length ? said.join(" ") : null;
 }
 
 /**
- * Sort key for dishes: scored by match score, those on the avoid list below
- * every clean one, unscored last. Unscored stays last because a missing
- * estimate is not evidence the dish is fine.
+ * What the agent is told about this person's diet, one instruction per entry.
+ * Kept beside the checks it describes: the prompt used to promise a ghee flag
+ * for a vegan that no code sets, so a missing one read as "checked for ghee".
  */
-export function preferenceRank(i: {
-  glycemic?: { match_score?: number } | null;
+export function dietInstructions(dietary: string[]): string[] {
+  if (!wantsVegOnly(dietary)) return [];
+  const vegan = isVegan(dietary);
+  const out = vegan ? "that Swiggy marks non-veg, or whose name says dairy or egg" : "that Swiggy marks non-veg";
+  const rules = [
+    `search_menu has already removed dishes ${out}; diet_excluded says how many. get_restaurant_menu keeps them, marked diet_conflict: true, and the person is not shown them. Never recommend one. Groceries are not checked against the diet at all: read is_veg and the name yourself.`
+  ];
+  if (vegan) {
+    rules.push(
+      "The dairy and egg check reads the dish NAME only and sets no flag. A dal or curry that is still listed has not been checked for ghee, curd or cream. When you recommend one, say the kitchen may use ghee and that it is worth asking. Never promise that a dish is vegan or dairy-free."
+    );
+  }
+  if (isJain(dietary)) {
+    rules.push(
+      "Dishes may carry diet_flags: onion, garlic or potato in the NAME, which their diet leaves out. Prefer a dish without one, and if you mention a flagged dish, say why it is flagged. No flag only means the name does not say so, so tell them to check with the kitchen. Never promise that a dish is Jain."
+    );
+  }
+  return rules;
+}
+
+interface Rankable {
+  glycemic?: { match_score?: number; predicted_peak_mg_dl?: number } | null;
   avoid_matches?: string[];
-}): number {
+  diet_flags?: string[];
+  diet_conflict?: boolean;
+}
+
+/**
+ * Sort key for dishes: scored by match score, those on the avoid list or
+ * carrying a diet flag below every clean one, those the diet rules out below
+ * these (a full menu can show them), unscored last. Unscored stays last because
+ * a missing estimate is not evidence the dish is fine.
+ */
+export function preferenceRank(i: Rankable): number {
   if (!i?.glycemic) return -1000;
   const score = Number(i.glycemic.match_score) || 0;
-  return (i.avoid_matches?.length ? -200 : 0) + score;
+  return (i.diet_conflict ? -400 : 0) + (i.avoid_matches?.length || i.diet_flags?.length ? -200 : 0) + score;
+}
+
+/**
+ * Sort order for dishes, best first. The score bottoms out at 0, where a dosa
+ * and a plate of chole bhature used to tie and keep the search's order; the
+ * smaller estimated rise decides then.
+ */
+export function compareDishes(a: Rankable, b: Rankable): number {
+  return (
+    preferenceRank(b) - preferenceRank(a) ||
+    (Number(a?.glycemic?.predicted_peak_mg_dl) || 0) - (Number(b?.glycemic?.predicted_peak_mg_dl) || 0)
+  );
 }

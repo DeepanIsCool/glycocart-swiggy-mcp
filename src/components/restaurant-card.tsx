@@ -21,7 +21,6 @@ export interface ScoredRestaurant {
   is_open?: boolean;
 }
 
-/** Shared keyboard focus ring for the tappable cards on this surface. */
 const IMAGE_SIZE = {
   sm: { box: "size-16 rounded-xl", px: "64px", icon: 20 },
   lg: { box: "size-20 rounded-2xl", px: "80px", icon: 24 }
@@ -49,7 +48,7 @@ export function RestaurantImage({
   return (
     <span
       className={cn(
-        "relative shrink-0 overflow-hidden bg-cream-deep flex items-center justify-center",
+        "relative shrink-0 overflow-hidden bg-well flex items-center justify-center",
         s.box
       )}
     >
@@ -74,7 +73,7 @@ function Rating({ value, count }: { value?: number; count?: string | number }) {
   const countText = typeof count === "number" ? count.toLocaleString("en-IN") : count;
   return (
     <span className="inline-flex items-center gap-1 shrink-0 text-xs">
-      <Star size={11} className="fill-leaf-text text-leaf-text" aria-hidden />
+      <Star size={13} className="fill-ink-soft text-ink-soft" aria-hidden />
       <span className="sr-only">Rated </span>
       <span className="tabular-nums font-medium text-ink-soft">{value}</span>
       {countText ? (
@@ -95,17 +94,17 @@ function formatDeliveryTime(t: string) {
 }
 
 /**
- * A row of facts separated by middots. Empty entries are dropped, so a
- * restaurant with no cost or area never shows a stray separator.
+ * A row of facts with commas between them. Empty entries are dropped, so a
+ * restaurant with no cost or area never shows a stray comma.
  */
 function Facts({ items, className }: { items: ReactNode[]; className?: string }) {
   const shown = items.filter((x) => x !== null && x !== undefined && x !== false && x !== "");
   if (shown.length === 0) return null;
   return (
-    <span className={cn("flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-ink-muted", className)}>
+    <span className={cn("block text-xs text-ink-muted", className)}>
       {shown.map((node, i) => (
         <Fragment key={i}>
-          {i > 0 && <span aria-hidden>·</span>}
+          {i > 0 && ", "}
           {node}
         </Fragment>
       ))}
@@ -115,21 +114,16 @@ function Facts({ items, className }: { items: ReactNode[]; className?: string })
 
 function areaText(area?: string, distance?: string) {
   if (!area) return null;
-  return (
-    <span className="min-w-0 max-w-full truncate">
-      {area}
-      {distance ? `, ${distance}` : ""}
-    </span>
-  );
+  return distance ? `${area}, ${distance}` : area;
 }
 
 function ClosedLabel() {
-  return <span className="text-xs font-medium text-ember-text">Closed now</span>;
+  return <span className="font-semibold text-rust">Closed now</span>;
 }
 
 /**
- * A delivery restaurant. Tapping opens its full menu, where every dish is
- * scored. That is the reason to have a restaurant surface at all.
+ * A delivery restaurant, as a row on a plate. Tapping opens its full menu, where every dish is
+ * ranked. That is the reason to have a restaurant surface at all.
  *
  * A closed restaurant still opens: its menu and scores are worth reading, and
  * the menu screen says plainly that it is closed. It used to be a dead card at
@@ -143,11 +137,11 @@ export function RestaurantCard({ r }: { r: ScoredRestaurant }) {
       <RestaurantImage src={r.image_url} muted={closed} />
       <span className="min-w-0 flex-1">
         <span className="flex items-start gap-2">
-          <span className="block min-w-0 flex-1 text-sm font-medium leading-snug line-clamp-1">{r.name}</span>
+          <span className="min-w-0 flex-1 text-base font-semibold leading-6 line-clamp-2">{r.name}</span>
           <Rating value={r.rating} count={r.total_ratings} />
         </span>
         {r.cuisines && r.cuisines.length > 0 && (
-          <span className="block text-xs text-ink-muted mt-1 line-clamp-1">{r.cuisines.join(", ")}</span>
+          <span className="text-xs text-ink-muted mt-0.5 line-clamp-1">{r.cuisines.join(", ")}</span>
         )}
         <Facts
           className="mt-1.5"
@@ -167,7 +161,10 @@ export function RestaurantCard({ r }: { r: ScoredRestaurant }) {
     </>
   );
 
-  const className = cn("card-solid w-full text-left p-3 flex items-start gap-3", linkable && "transition-colors hover:bg-cream-deep/40", linkable && "focus-ring");
+  const className = cn(
+    "flex w-full items-start gap-3 rounded-xl px-1 py-2 text-left",
+    linkable && "transition-colors hover:bg-ink/[0.035]"
+  );
 
   if (!linkable) return <div className={className}>{body}</div>;
   return (
@@ -189,7 +186,7 @@ export function RestaurantHeader({ r }: { r: ScoredRestaurant }) {
     <header className="flex items-start gap-4">
       <RestaurantImage src={r.image_url} size="lg" muted={closed} />
       <div className="min-w-0 flex-1">
-        <h1 className="display text-3xl leading-tight break-words">{r.name}</h1>
+        <h1 className="display text-3xl break-words">{r.name}</h1>
         {r.cuisines && r.cuisines.length > 0 && (
           <p className="text-sm text-ink-muted mt-1">{r.cuisines.join(", ")}</p>
         )}
@@ -228,8 +225,8 @@ export interface DineoutRestaurantView {
   offers?: string[];
   brief?: {
     cuisines_used: string[];
-    easier: { name: string; peak_mg_dl: number; carbs_g: number }[];
-    harder: { name: string; peak_mg_dl: number; carbs_g: number }[];
+    easier: { name: string; carbs_g: number }[];
+    harder: { name: string; carbs_g: number }[];
     note: string;
   } | null;
 }
@@ -239,32 +236,30 @@ export function DineoutCard({ r }: { r: DineoutRestaurantView }) {
   const panelId = useId();
 
   return (
-    <div className="card-solid overflow-hidden">
+    <div className="plate overflow-hidden">
       <button
         type="button"
         onClick={() => setOpen(!open)}
         aria-expanded={open}
         aria-controls={panelId}
         className={cn(
-          "w-full text-left p-3 flex items-start gap-3 hover:bg-cream-deep/40 transition-colors",
-          open ? "rounded-t-2xl" : "rounded-2xl",
-          "focus-ring",
-          "focus-visible:ring-inset focus-visible:ring-offset-0"
+          "focus-ring-inset flex w-full items-start gap-3 p-3 text-left transition-colors hover:bg-ink/[0.035]",
+          open ? "rounded-t-[1.25rem]" : "rounded-[1.25rem]"
         )}
       >
         <RestaurantImage src={r.image_url} />
         <span className="min-w-0 flex-1">
           <span className="flex items-start gap-2">
-            <span className="block min-w-0 flex-1 text-sm font-medium leading-snug line-clamp-1">{r.name}</span>
+            <span className="min-w-0 flex-1 text-base font-semibold leading-6 line-clamp-2">{r.name}</span>
             <Rating value={r.rating} count={r.rating_count} />
           </span>
           {r.cuisines && r.cuisines.length > 0 && (
-            <span className="block text-xs text-ink-muted mt-1 line-clamp-1">{r.cuisines.join(", ")}</span>
+            <span className="text-xs text-ink-muted mt-0.5 line-clamp-1">{r.cuisines.join(", ")}</span>
           )}
           <Facts className="mt-1.5" items={[r.cost_for_two, areaText(r.area, r.distance)]} />
           {r.offers && r.offers.length > 0 && (
-            <span className="flex items-center gap-1 mt-1.5 text-xs text-swiggy-text min-w-0">
-              <Tag size={11} className="shrink-0" aria-hidden />
+            <span className="flex items-center gap-1 mt-1.5 text-xs text-ink-soft min-w-0">
+              <Tag size={14} className="shrink-0" aria-hidden />
               <span className="truncate">{r.offers[0]}</span>
               {r.offers.length > 1 && (
                 <span className="shrink-0 text-ink-muted">
@@ -279,47 +274,37 @@ export function DineoutCard({ r }: { r: DineoutRestaurantView }) {
           size={16}
           aria-hidden
           className={cn(
-            "text-ink-muted shrink-0 self-center transition-transform motion-reduce:transition-none",
+            "text-ink-muted shrink-0 self-center transition-transform duration-200",
             open && "rotate-180"
           )}
         />
       </button>
 
       {open && (
-        <div id={panelId} className="px-3 pb-3 border-t border-ink/10 pt-3 space-y-3">
+        <div id={panelId} className="mx-3 space-y-3 border-t border-well py-3">
           {r.highlights && r.highlights.length > 0 && (
-            <ul className="flex flex-wrap gap-1.5" aria-label="Highlights">
-              {r.highlights.map((h) => (
-                <li key={h} className="rounded-full bg-cream border border-ink/10 px-2.5 py-1 text-xs text-ink-soft">
-                  {h}
-                </li>
-              ))}
-            </ul>
+            <p className="text-sm text-ink-soft">Listed for: {r.highlights.join(", ")}.</p>
           )}
 
-          {/* Dineout has no menu, so this is a brief on the cuisine, scored
-              against this user's own model. The heading names the cuisine so it
-              never reads as this kitchen's dishes. */}
+          {/* Dineout has no menu, so this is about the cuisine, scored for this
+              person. The heading names the cuisine so it never reads as this
+              kitchen's dishes. */}
           {r.brief ? (
-            <div className="rounded-xl bg-cream p-3">
-              <p className="text-sm font-medium text-ink-soft">
-                Typical {r.brief.cuisines_used.join(" and ")} dishes, for you
-              </p>
-              <p className="text-xs text-ink-muted mt-0.5 mb-2.5">Estimated glucose peak, mg/dL</p>
-              <BriefRow label="Easier on you" items={r.brief.easier} tone="leaf" />
-              <BriefRow label="Hits hardest" items={r.brief.harder} tone="ember" />
-              <p className="text-xs text-ink-muted leading-relaxed mt-2.5">{r.brief.note}</p>
+            <div>
+              <p className="text-sm font-semibold">Typical {r.brief.cuisines_used.join(" and ")} dishes, for you</p>
+              <BriefRow label="Easier for you" items={r.brief.easier} />
+              <BriefRow label="Harder for you" items={r.brief.harder} />
+              <p className="mt-3 max-w-prose text-xs text-ink-muted">{r.brief.note}</p>
             </div>
           ) : (
-            <p className="text-xs text-ink-muted leading-relaxed">
-              We don&apos;t have typical dishes for this cuisine, so there&apos;s no ordering
-              brief. We&apos;d rather say nothing than guess.
+            <p className="text-sm text-ink-soft">
+              GlycoCart has no typical dishes for this cuisine, so it says nothing about what to order.
             </p>
           )}
 
-          <p className="text-xs text-ink-muted leading-relaxed">
-            GlycoCart doesn&apos;t book tables. Swiggy&apos;s live booking API has no cancel,
-            so you book in the Swiggy app and keep control of it.
+          <p className="max-w-prose text-xs text-ink-muted">
+            GlycoCart doesn&apos;t book tables, because Swiggy&apos;s live booking API has no cancel. You book in the
+            Swiggy app.
           </p>
         </div>
       )}
@@ -327,29 +312,16 @@ export function DineoutCard({ r }: { r: DineoutRestaurantView }) {
   );
 }
 
-function BriefRow({
-  label,
-  items,
-  tone
-}: {
-  label: string;
-  items: { name: string; peak_mg_dl: number }[];
-  tone: "leaf" | "ember";
-}) {
+function BriefRow({ label, items }: { label: string; items: { name: string; carbs_g: number }[] }) {
   if (items.length === 0) return null;
   return (
-    <div className="mb-2 last:mb-0">
-      <p className="section-label mb-1.5">{label}</p>
-      <ul className="space-y-1">
+    <div className="mt-2.5">
+      <p className="section-label">{label}</p>
+      <ul className="rows mt-0.5">
         {items.map((i) => (
-          <li key={i.name} className="flex items-center justify-between gap-3 text-sm">
-            <span className="min-w-0 truncate text-ink-soft">{i.name}</span>
-            <span className="flex items-center gap-1.5 shrink-0 tabular-nums">
-              <span aria-hidden className={cn("size-2 rounded-full", tone === "leaf" ? "bg-leaf" : "bg-ember")} />
-              <span>
-                <span className="sr-only">estimated peak </span>~{i.peak_mg_dl}
-              </span>
-            </span>
+          <li key={i.name} className="flex items-baseline justify-between gap-3 py-1.5 text-sm">
+            <span className="min-w-0">{i.name}</span>
+            <span className="shrink-0 tabular-nums text-ink-soft">about {i.carbs_g} g carbs</span>
           </li>
         ))}
       </ul>

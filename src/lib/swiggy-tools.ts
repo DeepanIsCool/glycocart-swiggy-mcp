@@ -1,9 +1,8 @@
 import { z } from "zod";
-import { avoidMatches, dietConflict, preferenceRank, wantsVegOnly } from "./preferences";
+import { dietCaveat, wantsVegOnly } from "./preferences";
 import { tool } from "ai";
 import type { Client } from "@modelcontextprotocol/client";
-import { predictGlucoseResponse } from "./glycemic";
-import { estimateNutrition, dishFromEstimate } from "./nutrition-estimate";
+import { rankDishes, scoreDish } from "./rank-dishes";
 import type { UserProfile } from "./profile";
 import { swiggyImageUrl } from "./swiggy-image";
 
@@ -93,23 +92,6 @@ async function callSwiggy(client: Client, name: string, args: Record<string, unk
   return parsed ?? { success: false, error: { message: `${name} returned no content` } };
 }
 
-interface RawMenuItem {
-  id?: string;
-  name: string;
-  description?: string;
-  price?: number;
-  isVeg?: boolean;
-  imageUrl?: string;
-  restaurantId?: string;
-  restaurantName?: string;
-  rating?: string | number;
-  totalRatings?: string;
-  inStock?: number | boolean;
-  hasVariants?: boolean;
-  hasAddons?: boolean;
-  isBestseller?: boolean;
-}
-
 /** One restaurant from search_restaurants, normalised for the UI card. */
 function shapeRestaurant(r: any) {
   return {
@@ -127,67 +109,11 @@ function shapeRestaurant(r: any) {
   };
 }
 
-/**
- * Adds a glucose forecast to a real menu item, and carries through the fields
- * Swiggy already returns. These used to be dropped on the floor, which is why
- * the UI had no images, no restaurant attribution and no stock state.
- */
-function idString(v: unknown): string | undefined {
-  return v === null || v === undefined || v === "" ? undefined : String(v);
-}
-
-function scoreRealItem(item: RawMenuItem, profile: UserProfile) {
-  const base = {
-    // Ids go to /api/cart as strings. Swiggy sends some as numbers, and a
-    // number failed the cart route's validation as "Invalid cart request".
-    id: idString(item.id),
-    name: item.name,
-    price: item.price,
-    is_veg: item.isVeg,
-    image_url: swiggyImageUrl(item.imageUrl),
-    restaurant_id: idString(item.restaurantId),
-    restaurant_name: item.restaurantName,
-    rating: item.rating,
-    total_ratings: item.totalRatings,
-    is_bestseller: Boolean(item.isBestseller),
-    // Swiggy sends 0/1 as often as a boolean; absent means "assume available".
-    in_stock: item.inStock === undefined ? true : Boolean(item.inStock),
-    // Variant/addon items have a "from" price that changes at cart time.
-    has_options: Boolean(item.hasVariants || item.hasAddons),
-    // The person's own onboarding answers, applied to this dish by name.
-    avoid_matches: avoidMatches(item.name, profile.blocklist),
-    diet_conflict: dietConflict(item.isVeg, profile.dietary)
-  };
-
-  const est = estimateNutrition(item.name, item.description);
-  if (!est) {
-    return {
-      ...base,
-      glycemic: null,
-      note: "no nutrition estimate available — not scored"
-    };
-  }
-  const pred = predictGlucoseResponse(dishFromEstimate(item, est), profile);
-  return {
-    ...base,
-    glycemic: {
-      predicted_peak_mg_dl: pred.peakMgDl,
-      match_score: pred.matchScore,
-      verdict: pred.verdict,
-      calories: est.calories,
-      carbs_g: est.carbs,
-      protein_g: est.protein,
-      fiber_g: est.fiber,
-      estimate_confidence: est.confidence,
-      estimate_basis: est.basis,
-      // Sent so the UI can draw the curve without the browser ever holding
-      // the user's metabolic profile.
-      curve: pred.curve
-    }
-  };
-}
-
 export function buildSwiggyTools(client: Client, profile: UserProfile) {
+  // Sent with every list of dishes, for the model and for the person reading it.
+  const caveat = dietCaveat(profile.dietary);
+  const dietCheck = caveat ? { diet_check: caveat } : {};
+
   return {
     get_addresses: tool({
       description:
@@ -226,7 +152,7 @@ export function buildSwiggyTools(client: Client, profile: UserProfile) {
 
     get_restaurant_menu: tool({
       description:
-        "Get a real Swiggy restaurant's menu, with an estimated glucose forecast attached to each item where the dish is recognisable. Requires addressId and restaurantId.",
+        "Get a real Swiggy restaurant's menu, with an estimate of how well each item fits this user, where the dish is recognisable. Requires addressId and restaurantId.",
       parameters: z.object({
         addressId: z.string(),
         restaurantId: z.string(),
@@ -245,7 +171,7 @@ export function buildSwiggyTools(client: Client, profile: UserProfile) {
         const categories = (data?.categories ?? []).map((cat: any) => ({
           title: cat.name ?? cat.title,
           items: (cat.items ?? []).map((it: any) =>
-            scoreRealItem({ ...it, restaurantId: r.id, restaurantName: r.name }, profile)
+            scoreDish({ ...it, restaurantId: r.id, restaurantName: r.name }, profile)
           )
         }));
         return {
@@ -267,15 +193,16 @@ export function buildSwiggyTools(client: Client, profile: UserProfile) {
           // Some Swiggy payloads nest paging under `pagination` (get_addresses
           // does); without this fallback "Load more" never appeared.
           has_more: data?.hasMore ?? data?.pagination?.hasMore,
+          ...dietCheck,
           scoring_note:
-            "Glucose forecasts are ESTIMATES from dish-name matching against Indian food composition tables — Swiggy does not publish per-dish nutrition. Tell the user this, and treat 'archetype' confidence as a rough category average."
+            "Carbs, fit and every other figure are ESTIMATES from matching the dish name against Indian food composition tables. Swiggy does not publish per-dish nutrition. Tell the user this, and treat 'archetype' confidence as a rough category average."
         };
       }
     }),
 
     search_menu: tool({
       description:
-        "Search real dishes across Swiggy by name, each scored for this user's predicted glucose response where estimable. Use this for 'what should I eat' questions once you have an addressId.",
+        "Search real dishes across Swiggy by name, each scored for how well it fits this user where estimable. Use this for 'what should I eat' questions once you have an addressId.",
       parameters: z.object({
         addressId: z.string(),
         query: z.string().min(1).describe("dish name, e.g. 'biryani'"),
@@ -290,37 +217,26 @@ export function buildSwiggyTools(client: Client, profile: UserProfile) {
         if (res?.success === false) return res;
 
         const data = unwrapSwiggy<any>(res);
-        const scored = (data?.items ?? []).map((it: any) =>
-          scoreRealItem(
-            {
-              id: it.menu_item_id,
-              name: it.name,
-              price: it.price,
-              isVeg: it.isVeg,
-              imageUrl: it.imageUrl,
-              restaurantId: it.restaurant_id,
-              restaurantName: it.restaurant_name,
-              rating: it.rating,
-              totalRatings: it.totalRatings,
-              inStock: it.inStock,
-              hasVariants: it.hasVariants,
-              hasAddons: it.hasAddons
-            },
-            profile
-          )
+        // Best fit first; dishes on their avoid list after the rest; unscored
+        // last. Dishes their diet rules out are not shown at all; the model is
+        // told how many were left out so it doesn't claim the search came up empty.
+        const { shown, leftOut, allPoor } = rankDishes(
+          (data?.items ?? []).map((it: any) => ({
+            id: it.menu_item_id,
+            name: it.name,
+            price: it.price,
+            isVeg: it.isVeg,
+            imageUrl: it.imageUrl,
+            restaurantId: it.restaurant_id,
+            restaurantName: it.restaurant_name,
+            rating: it.rating,
+            totalRatings: it.totalRatings,
+            inStock: it.inStock,
+            hasVariants: it.hasVariants,
+            hasAddons: it.hasAddons
+          })),
+          profile
         );
-
-        // Best glycemic fit first; dishes on their avoid list after the rest;
-        // unscoreable items sink to the bottom.
-        scored.sort((a: any, b: any) => preferenceRank(b) - preferenceRank(a));
-
-        const rated = scored.filter((i: any) => i.glycemic);
-        const allPoor =
-          rated.length > 0 && rated.every((i: any) => i.glycemic.verdict === "poor");
-        // Dishes their diet rules out are not shown at all; the model is told
-        // how many were left out so it doesn't claim the search came up empty.
-        const dietConflicts = scored.filter((i: any) => i.diet_conflict).map((i: any) => i.name);
-        const shown = scored.filter((i: any) => !i.diet_conflict);
 
         return {
           items: shown,
@@ -334,14 +250,15 @@ export function buildSwiggyTools(client: Client, profile: UserProfile) {
                   "Every scored result here is a poor fit for this user. Say so plainly and suggest a different search rather than presenting the least-bad option as a good one."
               }
             : {}),
-          ...(dietConflicts.length
+          ...(leftOut.length
             ? {
-                diet_excluded: dietConflicts.length,
-                diet_note: `${dietConflicts.length} non-veg result(s) were left out because the user's stated diet (${profile.dietary.join(", ")}) rules them out.`
+                diet_excluded: leftOut.length,
+                diet_note: `${leftOut.length} result(s) that are non-veg, or name dairy or egg for a vegan, were left out because the user's stated diet (${profile.dietary.join(", ")}) rules them out.`
               }
             : {}),
+          ...dietCheck,
           scoring_note:
-            "Glucose forecasts are ESTIMATES from dish-name matching against Indian food composition tables — Swiggy does not publish per-dish nutrition. Say so when presenting them. Items with glycemic:null could not be estimated; do not invent numbers for them."
+            "Carbs, fit and every other figure are ESTIMATES from matching the dish name against Indian food composition tables. Swiggy does not publish per-dish nutrition. Say so when presenting them. Items with glycemic:null could not be estimated; do not invent numbers for them."
         };
       }
     })
