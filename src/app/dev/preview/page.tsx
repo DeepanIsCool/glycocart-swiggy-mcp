@@ -1,120 +1,80 @@
 import { notFound } from "next/navigation";
+import { AppNav } from "@/components/app-nav";
 import { ChatView } from "@/components/chat-view";
-import { DishCard } from "@/components/dish-card";
-import { RestaurantCard, DineoutCard } from "@/components/restaurant-card";
-import { SettingsView } from "@/components/settings-view";
-import { BottomNav } from "@/components/bottom-nav";
+import { DineoutView } from "@/components/dineout-view";
+import { OnboardingWizard } from "@/components/onboarding-wizard";
+import { OrderList } from "@/components/order-list";
+import { ProfileView } from "@/components/profile-view";
+import { DineoutCard, RestaurantCard, RestaurantHeader } from "@/components/restaurant-card";
+import { RestaurantMenu } from "@/components/restaurant-menu";
+import { SettingsScreen } from "@/components/settings-screen";
+import { rankDishes } from "@/lib/rank-dishes";
+import { SAMPLE_DISHES, SAMPLE_KITCHENS } from "@/lib/sample/menu";
+import { DEFAULT_DETAILS, sampleProfile } from "@/lib/sample/person";
 
 /**
  * Dev-only screen preview.
  *
  * Every real screen is behind a Swiggy session and a database, so there is no
- * way to look at the chrome — app bar, spacing, dark theme — without a full
- * signed-in environment. This renders the same components against fixed props.
- * It 404s outside development, like /api/debug/swiggy-tools.
+ * way to look at spacing, phone layout or the dark theme without a full
+ * signed-in environment. This renders the same components with the sample's
+ * person and menu. It 404s outside development, like /api/debug/swiggy-tools.
+ *
+ * ?screen= chat (default), menu, lists, dineout, orders, profile, settings, onboarding.
  */
 export const dynamic = "force-dynamic";
 
-const PROFILE = {
-  displayName: "Deepan",
-  conditionLabel: "General metabolic health",
-  dailyCalTarget: 2600,
-  blocklist: ["Refined sugar", "Deep fried"],
-  fastingBaseline: 88,
-  defaultAddressId: "preview"
-};
+const PROFILE = sampleProfile({ ...DEFAULT_DETAILS, avoids: ["Deep fried", "Maida"] });
 
-export default async function PreviewPage({
-  searchParams
-}: {
-  searchParams: Promise<{ screen?: string }>;
-}) {
+function kitchenMenu() {
+  const { id, name } = SAMPLE_KITCHENS.tandoor;
+  const { shown } = rankDishes(
+    SAMPLE_DISHES.filter((d) => d.kitchen === "tandoor").map((d) => ({
+      id: d.id,
+      name: d.name,
+      price: d.price,
+      isVeg: d.veg,
+      restaurantId: id,
+      restaurantName: name
+    })),
+    PROFILE
+  );
+  const items = [...shown].sort((a, b) => a.listed_at - b.listed_at);
+  return [
+    { title: "Mains", items: items.slice(0, 6) },
+    { title: "Sides", items: items.slice(6) }
+  ];
+}
+
+export default async function PreviewPage({ searchParams }: { searchParams: Promise<{ screen?: string }> }) {
   if (process.env.NODE_ENV === "production") notFound();
   const { screen } = await searchParams;
 
-  if (screen === "cards") {
-    const curve = Array.from({ length: 19 }, (_, i) => ({
-      t: i * 10,
-      mgDl: Math.round(88 + 42 * Math.exp(-Math.pow((i * 10 - 45) / 50, 2)))
-    }));
+  if (screen === "onboarding") {
+    return (
+      <main className="px-4 py-8">
+        <div className="mx-auto max-w-2xl">
+          <OnboardingWizard />
+        </div>
+      </main>
+    );
+  }
+
+  if (!screen || screen === "chat") {
     return (
       <>
-        <main className="app-scroll px-5 md:px-10 py-8">
-          <div className="max-w-2xl mx-auto space-y-3">
-            <h1 className="display text-3xl mb-4">Cards</h1>
-            <DishCard
-              item={{
-                id: "1",
-                name: "Chicken Pahari Fresh Steam Momo",
-                price: 149,
-                is_veg: false,
-                image_url: null,
-                restaurant_id: "785273",
-                restaurant_name: "Wow! Momo",
-                rating: "4.5",
-                in_stock: true,
-                is_bestseller: true,
-                glycemic: {
-                  predicted_peak_mg_dl: 130,
-                  match_score: 82,
-                  verdict: "good",
-                  calories: 350,
-                  carbs_g: 40,
-                  protein_g: 17,
-                  fiber_g: 3,
-                  estimate_confidence: "archetype",
-                  estimate_basis: "category estimate: steamed dumpling",
-                  curve
-                }
-              }}
-              rank={1}
-            />
-            <DishCard
-              item={{ id: "2", name: "Zorbian Flarn Platter", price: 240, is_veg: true, glycemic: null }}
-            />
-            <RestaurantCard
-              r={{
-                id: "785273",
-                name: "Wow! Momo",
-                cuisines: ["Momos", "Chinese"],
-                rating: 4.5,
-                total_ratings: "3.6K+",
-                cost_for_two: "₹300 for two",
-                area: "Thakurpukur",
-                distance_km: 6.7,
-                delivery_time: "40-50 MINS",
-                is_open: true
-              }}
-            />
-            <DineoutCard
-              r={{
-                id: "19964",
-                name: "Riyasat e Hind",
-                cuisines: ["Mughlai", "North Indian"],
-                rating: 4.2,
-                rating_count: 1687,
-                cost_for_two: "₹1100 for two",
-                area: "Ballygunge",
-                distance: "6.9 km",
-                offers: ["Flat 30% off"],
-                highlights: ["Valet parking", "Parking available"],
-                brief: {
-                  cuisines_used: ["Mughlai", "North Indian"],
-                  easier: [
-                    { name: "Chicken Tikka", peak_mg_dl: 88, carbs_g: 8 },
-                    { name: "Tandoori Chicken", peak_mg_dl: 89, carbs_g: 8 }
-                  ],
-                  harder: [
-                    { name: "Chole Bhature", peak_mg_dl: 131, carbs_g: 92 },
-                    { name: "Jeera Rice", peak_mg_dl: 117, carbs_g: 60 }
-                  ],
-                  note: "Dineout publishes no menu, so these are typical dishes."
-                }
-              }}
-            />
-          </div>
+        <AppNav />
+        <main id="main" className="app-main relative flex flex-col overflow-hidden">
+          <ChatView
+            profile={{
+              displayName: "Sample",
+              conditionLabel: PROFILE.conditionLabel,
+              dailyCalTarget: PROFILE.dailyCalTarget,
+              blocklist: PROFILE.blocklist,
+              defaultAddressId: "preview"
+            }}
+          />
         </main>
-        <BottomNav />
       </>
     );
   }
@@ -122,23 +82,102 @@ export default async function PreviewPage({
   if (screen === "settings") {
     return (
       <>
-        <main className="app-scroll px-5 md:px-10 py-8">
-          <div className="max-w-2xl mx-auto mb-6">
-            <h1 className="display text-4xl leading-tight">Settings</h1>
-          </div>
-          <SettingsView />
-        </main>
-        <BottomNav />
+        <AppNav />
+        <SettingsScreen addressId="preview" addressLabel="Sample address" />
       </>
     );
   }
 
+  const restaurant = {
+    id: SAMPLE_KITCHENS.tandoor.id,
+    name: SAMPLE_KITCHENS.tandoor.name,
+    cuisines: ["North Indian", "Tandoor"],
+    cost_for_two: "₹400 for two",
+    delivery_time: "35-40 MINS",
+    area: "Sample area",
+    distance_km: 1.2,
+    is_open: true
+  };
+
   return (
     <>
-      <main className="app-main relative flex flex-col overflow-hidden">
-        <ChatView profile={PROFILE} />
+      <AppNav />
+      <main id="main" className="app-scroll px-4 pt-8 sm:px-8">
+        <div className="mx-auto max-w-2xl space-y-5">
+          {screen === "menu" && (
+            <>
+              <RestaurantHeader r={restaurant} />
+              <RestaurantMenu restaurantId={restaurant.id} initial={kitchenMenu()} hasMore={false} />
+            </>
+          )}
+          {screen === "profile" && <ProfileView profile={PROFILE} />}
+          {screen === "orders" && (
+            <>
+              <h1 className="display text-4xl">Orders</h1>
+              <OrderList
+                orders={[
+                  {
+                    order_id: "sample-1",
+                    restaurant: SAMPLE_KITCHENS.tandoor.name,
+                    area: "Sample area",
+                    ordered_at: "2026-12-20 13:05:00",
+                    total: 448,
+                    is_active: true,
+                    delivery_status: "On the way",
+                    items: ["Paneer Tikka", "Dal Tadka"],
+                    glucose: { estimated_carbs_g: 40, items_scored: 2, items_unscored: 0 }
+                  },
+                  {
+                    order_id: "sample-2",
+                    restaurant: SAMPLE_KITCHENS.udupi.name,
+                    ordered_at: "2026-12-18 20:40:00",
+                    total: 318,
+                    status: "Delivered",
+                    items: ["Masala Dosa", "Undhiyu"],
+                    glucose: { estimated_carbs_g: 70, items_scored: 1, items_unscored: 1 }
+                  },
+                  { order_id: "sample-3", restaurant: SAMPLE_KITCHENS.tandoor.name, status: "Delivered", items: ["Undhiyu"], total: 189, glucose: null }
+                ]}
+              />
+            </>
+          )}
+          {screen === "dineout" && (
+            <>
+              <h1 className="display text-4xl">Eating out</h1>
+              <DineoutView addressLabel="Sample address" />
+            </>
+          )}
+          {screen === "lists" && (
+            <>
+              <h1 className="display text-4xl">Restaurants</h1>
+              <ul className="plate rows px-3 sm:px-4">
+                <li className="py-1">
+                  <RestaurantCard r={restaurant} />
+                </li>
+                <li className="py-1">
+                  <RestaurantCard r={{ ...restaurant, id: SAMPLE_KITCHENS.udupi.id, name: SAMPLE_KITCHENS.udupi.name, is_open: false }} />
+                </li>
+              </ul>
+              <DineoutCard
+                r={{
+                  id: "sample-dineout",
+                  name: "Sample Dining Room",
+                  cuisines: ["North Indian"],
+                  cost_for_two: "₹900 for two",
+                  area: "Sample area",
+                  highlights: ["Outdoor seating"],
+                  brief: {
+                    cuisines_used: ["North Indian"],
+                    easier: [{ name: "Paneer Tikka", carbs_g: 8 }],
+                    harder: [{ name: "Chole Bhature", carbs_g: 98 }],
+                    note: "Typical dishes of the cuisine, not this kitchen's recipes."
+                  }
+                }}
+              />
+            </>
+          )}
+        </div>
       </main>
-      <BottomNav />
     </>
   );
 }

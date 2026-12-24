@@ -1,7 +1,7 @@
 /**
- * A real user's metabolic profile, built during onboarding.
+ * One person's profile, built from the questionnaire.
  *
- * IMPORTANT — the numbers derived here are heuristics built on population
+ * IMPORTANT: the numbers derived here are heuristics built on population
  * priors plus one genuine clinical relationship (the ADA eAG formula). They
  * are NOT a clinical calibration and must never be presented as one. Every
  * derived value ships with a plain-English `derivation` line so the user can
@@ -19,8 +19,17 @@ export const CONDITIONS: { id: ConditionId; label: string; blurb: string }[] = [
   { id: "pcos", label: "PCOS", blurb: "Diagnosed PCOS, no insulin resistance diagnosis" },
   { id: "prediabetes", label: "Prediabetes", blurb: "HbA1c between 5.7 and 6.4, or told you're prediabetic" },
   { id: "t2d", label: "Type 2 diabetes", blurb: "Diagnosed type 2 diabetes" },
-  { id: "general", label: "General metabolic health", blurb: "No diagnosis. You just want steadier energy" }
+  { id: "general", label: "No diagnosis", blurb: "You just want steadier energy" }
 ];
+
+/**
+ * Read from the id every time, never from the label saved with a profile, so a
+ * change of wording reaches people who signed up before it.
+ */
+export function conditionLabelFor(id: ConditionId): string {
+  const known = CONDITIONS.find((c) => c.id === id) ?? CONDITIONS.find((c) => c.id === "general")!;
+  return known.label;
+}
 
 export interface CalibrationAnswers {
   displayName: string;
@@ -109,7 +118,7 @@ export function deriveMetabolicProfile(a: CalibrationAnswers): MetabolicProfile 
     source = "the value you entered";
   } else if (typeof a.hba1c === "number" && a.hba1c > 0) {
     raw = eagFromHba1c(a.hba1c);
-    source = `estimated from your HbA1c of ${a.hba1c}% using the ADA average-glucose formula`;
+    source = `estimated from your HbA1c of ${a.hba1c}% with the ADA conversion formula`;
   } else {
     raw = prior.fasting;
     source = "a typical starting value for your condition, not a measurement. Add a lab value to sharpen this";
@@ -156,17 +165,17 @@ export function deriveMetabolicProfile(a: CalibrationAnswers): MetabolicProfile 
 
   sensitivity = clamp(Number(sensitivity.toFixed(3)), 0.35, 1.1);
   derivation.push(
-    `Carb sensitivity ${sensitivity}: a population starting point based on ${reasons.join(", ")}. Higher means carbs raise your glucose faster.`
+    `Carb sensitivity ${sensitivity}: a population starting point based on ${reasons.join(", ")}. Higher means carbs count for more against a dish.`
   );
 
   // --- Baseline AUC ---------------------------------------------------------
   // Calibrated so this reproduces the previously hand-tuned reference profiles.
   const baselineAUC = Math.round(fastingBaseline * sensitivity * 143);
   derivation.push(
-    `Typical 3-hour glucose load ${baselineAUC}: computed from your baseline and carb sensitivity; used to score how well a dish fits you.`
+    `Reference load ${baselineAUC}: worked out from your baseline and carb sensitivity, and used to score how well a dish fits you.`
   );
 
-  derivation.push("These are estimates, not clinical measurements. Connect a CGM later to replace them with your real data.");
+  derivation.push("These are estimates, not clinical measurements. A recent lab value makes the baseline your own instead of a typical one.");
 
   return {
     fastingBaseline: Math.round(fastingBaseline),
@@ -176,6 +185,17 @@ export function deriveMetabolicProfile(a: CalibrationAnswers): MetabolicProfile 
     safeFoods: a.safeFoods.filter(Boolean),
     derivation
   };
+}
+
+/**
+ * How a saved profile's numbers were worked out, in today's words. The lines
+ * saved with it are used only if the answers no longer give the same numbers.
+ */
+export function workingFor(p: UserProfile): string[] {
+  const now = deriveMetabolicProfile(p.answers);
+  const same =
+    now.fastingBaseline === p.metabolic.fastingBaseline && now.insulinSensitivity === p.metabolic.insulinSensitivity;
+  return same ? now.derivation : p.metabolic.derivation;
 }
 
 /** Mifflin-St Jeor BMR × activity, nudged by the stated goal. */
@@ -207,7 +227,7 @@ export function buildUserProfile(id: string, a: CalibrationAnswers): UserProfile
     defaultAddressId: a.defaultAddressId,
     defaultAddressLabel: a.defaultAddressLabel,
     condition: a.condition,
-    conditionLabel: CONDITIONS.find((c) => c.id === a.condition)?.label ?? "Metabolic health",
+    conditionLabel: conditionLabelFor(a.condition),
     goal: a.goal,
     dietary: a.dietary.filter(Boolean),
     blocklist: a.blocklist.filter(Boolean),

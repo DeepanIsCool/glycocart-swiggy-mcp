@@ -5,6 +5,7 @@ import { predictGlucoseResponse } from "./glycemic";
 import { estimateNutrition, dishFromEstimate } from "./nutrition-estimate";
 import { swiggyImageUrl } from "./swiggy-image";
 import { thrownMessage } from "./swiggy-tools";
+import { dietConflict } from "./preferences";
 import type { UserProfile } from "./profile";
 
 /**
@@ -17,7 +18,7 @@ import type { UserProfile } from "./profile";
  * GlycoCart finds the table and the person books it in Swiggy.
  *
  * Dineout also has no menu data at all: you get cuisines, not dishes. That is
- * the hardest case for someone managing glucose, so instead of pretending to
+ * the hardest case for someone managing a condition, so instead of pretending to
  * score a menu we give an ordering brief built from the user's OWN model
  * applied to representative dishes of the restaurant's cuisines.
  */
@@ -124,6 +125,9 @@ const CUISINE_DISHES: Record<string, string[]> = {
   salad: ["Greek Salad with Feta", "Cucumber Raita", "Quinoa Pulao", "Grilled Chicken Steak"]
 };
 
+/** Meat, fish and egg in the names above; there is no Swiggy veg mark to go by here. */
+const NOT_VEG = /\b(chicken|fish|prawn|pomfret|egg)\b/i;
+
 export interface CuisineBriefItem {
   name: string;
   peak_mg_dl: number;
@@ -157,6 +161,8 @@ export function cuisineBrief(cuisines: string[], profile: UserProfile): CuisineB
 
   const scored: CuisineBriefItem[] = [];
   for (const name of names) {
+    // A vegetarian used to be told that Chicken Tikka is the easy choice.
+    if (dietConflict(!NOT_VEG.test(name), profile.dietary, name)) continue;
     const est = estimateNutrition(name);
     if (!est) continue; // never invent a dish we cannot estimate
     const pred = predictGlucoseResponse(dishFromEstimate({ name }, est), profile);
@@ -189,7 +195,7 @@ export function cuisineBrief(cuisines: string[], profile: UserProfile): CuisineB
     easier,
     harder: meaningful ? harder : [],
     note:
-      "Dineout publishes no menu, so these are typical dishes for this restaurant's cuisines, estimated against your profile — not this kitchen's actual recipes."
+      "Dineout publishes no menu, so these are typical dishes of this place's cuisines, estimated for you. This kitchen's recipes may differ."
   };
 }
 

@@ -1,7 +1,7 @@
 # GlycoCart
 
-A glucose-aware food-ordering agent on Swiggy's MCP. Next.js 15 App Router,
-TypeScript strict, Tailwind, Neon Postgres.
+An agent that fills a Swiggy cart to suit one person's health details, on
+Swiggy's MCP. Next.js 15 App Router, TypeScript strict, Tailwind, Neon Postgres.
 
 ## Non-negotiable
 
@@ -13,25 +13,44 @@ the payment tools are never registered as agent tools. Enforcement is the
 absence of the tool, not prompt wording. `npm run test:cart-safety` asserts it.
 
 **Never invent a number.** Swiggy publishes no per-dish nutrition. A dish the
-estimator cannot recognise is shown as unscored, never guessed. Every glucose
-figure is labelled an estimate.
+estimator cannot recognise is shown as not scored, never guessed. Every figure
+is an estimate and the screen says so. The formula in `glycemic.ts` is not
+trained or tested on anyone's readings; never say it is.
+
+**The sample never mixes with the real thing.** `/` and `/sample` use a made-up
+menu from `src/lib/sample`. Only the public pages may import it, and it must
+never call the network. `npm run test:sample-isolation` asserts both. It runs
+the same agent loop, tools, ranking and cart guard as the signed-in app, so a
+change to those changes the sample too; `sample-run` checks its replies.
+
+**Speak of health details, not glucose.** On screen a dish has a fit (very good,
+good, fair, poor) with carbs, fibre and protein in grams. The estimated rise is
+only in the working under a dish. Saved chats use the old field names
+(`predicted_peak_mg_dl`, `verdict`), so those stay in the data. The lab test
+keeps its name. `npm run test:copy` reads every string on screen for the old
+words, em dashes and emoji.
 
 ## Before pushing
 
-`npm test && npm run build`. Sixteen suites; each was written against a bug that
-actually shipped, and each was verified to fail without its fix.
+`npm run lint && npm run typecheck && npm test && npm run build`. Twenty-two
+suites of plain assertions, compiled with `tsc` and run with node. A new suite
+goes in `src/lib/<name>.test.ts`, with a `test:<name>` script added to `test`.
+Merging to `master` deploys.
 
 ## Design rules
 
-The house style is editorial and quiet. It is easy to drift from that into the
-generated-marketing-page look, so these are explicit. Written after an audit
-against okaashish's AI-slop list found ~15 hits in our own UI.
+The look is a steel thali and a printed diet chart: a pale steel ground, white
+plates, one typeface (Anek Latin, narrow and heavy for headings and rank
+numbers), and one idea, the line that joins a dish to its new place. Everything
+else is quiet. It is easy to drift from that into the generated-marketing-page
+look, so these are explicit.
 
 **Never do these:**
 
-- A tiny ALL-CAPS mono label sitting above a heading. One eyebrow per screen at
-  most, and never one that repeats the heading below it ("settings" over
-  "Settings"). `.mono` is for data labels inside a component, not page furniture.
+- A small label sitting above a heading, or capitals for a label. Monospace is
+  only for a model id, an API key and raw step data.
+- A card per item. Rows sit on one plate, parted by hairlines.
+- A cream page, a serif headline or a grain overlay. That was the old look.
 - One word of a headline in italic serif for emphasis.
 - A numbered three-step explainer (01 / 02 / 03).
 - Three feature cards in a row under a hero. Three of anything, when the real
@@ -52,23 +71,45 @@ against okaashish's AI-slop list found ~15 hits in our own UI.
 
 - Say the specific, checkable thing only this product could say. The strongest
   copy we have is "GlycoCart will not place your order, because Swiggy orders
-  cannot be cancelled" — no generated page would write that.
+  cannot be cancelled". No generated page would write that.
 - Prose over cards when the content is prose. A card is for a repeated item in
   a list, not for making three paragraphs look designed.
 - Vary section length and rhythm deliberately. Identical vertical spacing on
   every section is the tell.
-- Consistency INSIDE the app (matching cards, one corner radius per role, one
-  card component) is good app design, not slop. The list is about marketing
+- Consistency INSIDE the app (one row component, one corner radius per role: 20 px
+  plates, 10 to 12 px controls) is good app design, not slop. The list is about marketing
   surfaces. Do not randomise the product UI to look artisanal.
 
 ## UI structure
 
 Standard mobile app patterns, grounded in Apple HIG:
 
-- Tab bar is navigation only, never actions. Five tabs maximum at 375px.
+- Tab bar is navigation only, never actions. Five tabs maximum at 375px. From
+  1024 px up it is a row at the top (`app-nav.tsx`).
 - Settings live on the Settings screen. Never a gear that expands a config
   panel over a task surface.
 - One app bar per screen, one action per side, 44x44 touch targets.
 - Colour resolves through CSS variables in `globals.css` so the dark theme is
   one block, not a `dark:` prefix per element. `npm run test:contrast` gates
   both themes at WCAG AA.
+- Text is 15 px or larger. Fit is a word, never a coloured dot: a green dot in a
+  square already means vegetarian.
+- Motion only follows something the person did, and stops under reduced motion.
+
+## Where things are
+
+- `lib/rank-dishes.ts`: scoring, diet and avoid rules, and the order. Used by the
+  search and menu tools and by the front page.
+- `lib/preferences.ts`: what each diet and avoided food rules out, the caveat
+  shown beside a list, and what the agent is told about them. Kept together so
+  the prompt promises only what the code does.
+- `lib/tools.ts`: the toolset the agent is given, and `FORBIDDEN_TOOLS`.
+- `lib/tool-words.ts`: every tool in words, for the steps and the front page.
+- `lib/sample/`: the made-up Swiggy (`client`), the script in place of the model
+  (`script`), the menu and the person. `fetch.ts` is what `/sample` uses for
+  `fetch`.
+- `components/conversation.tsx`: the conversation, shared by `chat-view.tsx`
+  (signed in: sessions, key check) and `sample-shell.tsx`.
+- Every signed-in page puts `AppNav` first, then `<main id="main">` with the
+  `.app-bar` inside it. An app bar outside `main` ends up behind the top bar.
+- `/dev/preview?screen=...`: signed-in screens on sample data, development only.

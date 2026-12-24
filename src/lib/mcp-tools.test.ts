@@ -14,6 +14,9 @@
  * - With no `sub` in the token, a second account signing in on the same
  *   browser inherited the first person's profile. Saved address ids decide.
  *
+ * - A vegan's restaurant menu began with Paneer Tikka: the search left dairy out,
+ *   the menu page went by Swiggy's veg mark alone.
+ *
  * Run: npm run test:mcp-tools
  */
 import assert from "node:assert";
@@ -23,6 +26,7 @@ import { buildDineoutTools } from "./dineout-tools";
 import { buildOrderTools, parseOrderedItems } from "./orders-tools";
 import { estimateNutrition } from "./nutrition-estimate";
 import { sameAccount } from "./account-match";
+import { compareDishes } from "./preferences";
 import type { UserProfile } from "./profile";
 
 const profile: UserProfile = {
@@ -136,6 +140,50 @@ async function main() {
   assert.equal(sameAccount(["a", "b"], ["c"]), false, "no shared address id is a different account");
   assert.equal(sameAccount([], ["c"]), null, "nothing on file yet: can't tell");
   assert.equal(sameAccount(["a"], []), null, "no addresses on the account: can't tell");
+
+  // 7. A full menu keeps what the diet rules out, marked with the reason, so the
+  // page can leave it out or show it below the rest. Search leaves it out.
+  {
+    const dishes = [
+      { id: 1, name: "Paneer Tikka", price: 259, isVeg: true },
+      { id: 2, name: "Butter Naan", price: 55, isVeg: true },
+      { id: 3, name: "Chicken Tikka", price: 279, isVeg: false },
+      { id: 4, name: "Dal Tadka", price: 189, isVeg: true }
+    ];
+    const swiggy = client((name) =>
+      text(
+        name === "search_menu"
+          ? { items: dishes.map((d) => ({ ...d, menu_item_id: d.id, restaurant_id: 9 })) }
+          : { restaurant: { id: 9, name: "Test Kitchen" }, categories: [{ name: "Mains", items: dishes }] }
+      )
+    );
+    const eats = (...dietary: string[]): any => buildToolset({ ...profile, dietary }, swiggy);
+    const menuFor = (t: any) => t.get_restaurant_menu.execute({ addressId: "a", restaurantId: "9" }, opts);
+    const searchFor = (t: any) => t.search_menu.execute({ addressId: "a", query: "x" }, opts);
+
+    const vegan = await menuFor(eats("Vegan"));
+    const items: any[] = vegan.categories[0].items;
+    assert.equal(items.length, 4, "nothing disappears from a menu without a word");
+    assert.deepEqual(items.map((i) => i.diet_reason ?? null), [
+      "dairy or egg in the name",
+      "dairy or egg in the name",
+      "not vegetarian",
+      null
+    ]);
+    assert.equal([...items].sort(compareDishes)[0].name, "Dal Tadka", "best for a vegan is a dish they eat");
+    assert.match(vegan.diet_check, /may still use ghee/, "and the menu says what the check can't see");
+
+    const found = await searchFor(eats("Vegan"));
+    assert.deepEqual(found.items.map((i: any) => i.name), ["Dal Tadka"]);
+    assert.equal(found.diet_excluded, 3);
+    assert.equal(found.diet_check, vegan.diet_check);
+
+    const vegetarian = await menuFor(eats("Vegetarian"));
+    assert.deepEqual(vegetarian.categories[0].items.filter((i: any) => i.diet_conflict).map((i: any) => i.name), ["Chicken Tikka"]);
+    for (const out of [vegetarian, await menuFor(eats()), await searchFor(eats())]) {
+      assert.ok(!("diet_check" in out), "nothing is said where there is nothing to say");
+    }
+  }
 
   console.log("mcp-tools: all checks passed");
 }

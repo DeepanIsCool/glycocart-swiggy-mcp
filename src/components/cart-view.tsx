@@ -1,20 +1,19 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Loader2, ExternalLink, MapPin, UtensilsCrossed, Minus, Plus, RefreshCw } from "lucide-react";
-import { cn, formatINR } from "@/lib/utils";
+import { ExternalLink, Loader2, Minus, Plus, RefreshCw } from "lucide-react";
+import { useApi } from "./api-context";
+import { errorText } from "./use-add-to-cart";
+import { formatINR } from "@/lib/utils";
 
-function CartThumb({ src }: { src?: string | null }) {
+function CartThumb({ src }: { src: string }) {
   const [failed, setFailed] = useState(false);
+  if (failed) return null;
   return (
-    <span className="relative shrink-0 size-14 rounded-xl overflow-hidden bg-cream-deep flex items-center justify-center">
-      {src && !failed ? (
-        <Image src={src} alt="" fill sizes="56px" className="object-cover" onError={() => setFailed(true)} />
-      ) : (
-        <UtensilsCrossed size={18} className="text-ink-muted" aria-hidden />
-      )}
+    <span className="relative size-14 shrink-0 overflow-hidden rounded-xl bg-well">
+      <Image src={src} alt="" fill sizes="56px" className="object-cover" onError={() => setFailed(true)} />
     </span>
   );
 }
@@ -44,8 +43,8 @@ interface Cart {
     unscored_items: number;
     total_carbs_g: number;
     total_calories: number;
-    highest_single_item_peak_mg_dl: number | null;
-    note: string;
+    /** Roughly what this person's day allows, from their calorie target. */
+    day_carbs_g?: number;
   };
 }
 
@@ -54,21 +53,19 @@ function isCart(data: unknown): data is Cart {
   return typeof data === "object" && data !== null && Array.isArray((data as Cart).items);
 }
 
-function errorMessage(data: unknown, fallback: string): string {
-  if (typeof data === "object" && data !== null) {
-    const d = data as { error?: unknown; message?: unknown; recovery?: unknown };
-    if (typeof d.error === "string") return d.error;
-    // A failed Swiggy call arrives as { success:false, error:{ message }, recovery? }.
-    const nested = (d.error as { message?: unknown } | undefined)?.message;
-    if (typeof nested === "string") {
-      return typeof d.recovery === "string" ? `${nested} Pick another address in Settings.` : nested;
-    }
-    if (typeof d.message === "string") return d.message;
-  }
-  return fallback;
+/** Swiggy's failures can say that only another address will help. */
+function cartError(data: unknown, fallback: string): string {
+  const text = errorText(data, fallback);
+  return (data as { recovery?: unknown } | null)?.recovery ? `${text} Pick another address in Settings.` : text;
 }
 
-export function CartView({ addressLabel }: { addressLabel: string | null }) {
+/**
+ * The cart, its bill and what it adds up to. Signed in it is the real Swiggy
+ * cart, read again on every visit. On /sample the same component reads the
+ * sample's cart, and leaves out the parts that hand over to Swiggy.
+ */
+export function CartView({ addressLabel = null, version = 0 }: { addressLabel?: string | null; version?: number }) {
+  const { fetch, sample } = useApi();
   const [cart, setCart] = useState<Cart | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -76,6 +73,7 @@ export function CartView({ addressLabel }: { addressLabel: string | null }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
+  const region = useRef<HTMLDivElement>(null);
 
   async function load() {
     setLoading(true);
@@ -83,24 +81,32 @@ export function CartView({ addressLabel }: { addressLabel: string | null }) {
     try {
       const res = await fetch("/api/cart");
       const data: unknown = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(errorMessage(data, "Couldn't load your cart."));
-      if (!isCart(data)) throw new Error(errorMessage(data, "Couldn't load your cart."));
+      if (!res.ok || !isCart(data)) throw new Error(cartError(data, "Couldn't load the cart."));
       setCart(data);
     } catch (err) {
-      setLoadError(err instanceof Error ? err.message : "Couldn't load your cart.");
+      setLoadError(err instanceof Error ? err.message : "Couldn't load the cart.");
     } finally {
       setLoading(false);
     }
   }
 
+  // `version` changes when something else, such as the agent, changed the cart.
   useEffect(() => {
-    load();
-  }, []);
+    void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `load` is new on every render
+  }, [version]);
+
+  // Removing the last of a dish removes the button that was pressed with it.
+  // Keep the keyboard in the cart rather than back at the top of the page.
+  const keepFocus = () =>
+    window.setTimeout(() => {
+      if (document.activeElement === document.body) region.current?.focus({ preventScroll: true });
+    }, 0);
 
   async function setQuantity(item: CartItem, quantity: number) {
     const restaurantId = cart?.restaurant?.id;
     const restaurantName = cart?.restaurant?.name;
-    if (!restaurantId || !restaurantName) return;
+    if (busy !== null || !restaurantId || !restaurantName) return;
     setBusy(item.menu_item_id);
     setActionError(null);
     try {
@@ -111,11 +117,12 @@ export function CartView({ addressLabel }: { addressLabel: string | null }) {
       });
       const data: unknown = await res.json().catch(() => ({}));
       if (!res.ok || !isCart(data)) {
-        throw new Error(errorMessage(data, "Swiggy didn't accept that change."));
+        throw new Error(cartError(data, "That change didn't go through."));
       }
       setCart(data);
+      keepFocus();
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Swiggy didn't accept that change.");
+      setActionError(err instanceof Error ? err.message : "That change didn't go through.");
     } finally {
       setBusy(null);
     }
@@ -127,10 +134,11 @@ export function CartView({ addressLabel }: { addressLabel: string | null }) {
     try {
       const res = await fetch("/api/cart", { method: "DELETE" });
       if (!res.ok) {
-        throw new Error(errorMessage(await res.json().catch(() => ({})), "Couldn't empty the cart."));
+        throw new Error(cartError(await res.json().catch(() => ({})), "Couldn't empty the cart."));
       }
       setConfirmClear(false);
       await load();
+      keepFocus();
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "Couldn't empty the cart.");
     } finally {
@@ -140,11 +148,11 @@ export function CartView({ addressLabel }: { addressLabel: string | null }) {
 
   if (loading && !cart) {
     return (
-      <div role="status" aria-live="polite" className="space-y-3">
-        <span className="sr-only">Loading your Swiggy cart</span>
-        <div className="card-solid h-20 motion-safe:animate-pulse" aria-hidden />
-        <div className="card-solid h-40 motion-safe:animate-pulse" aria-hidden />
-        <div className="card-solid h-28 motion-safe:animate-pulse" aria-hidden />
+      <div role="status" className="plate space-y-3 p-4">
+        <span className="sr-only">Loading the cart</span>
+        <span className="skeleton block h-5 w-2/5 rounded" />
+        <span className="skeleton block h-11 rounded-xl" />
+        <span className="skeleton block h-11 rounded-xl" />
       </div>
     );
   }
@@ -152,33 +160,30 @@ export function CartView({ addressLabel }: { addressLabel: string | null }) {
   if (loadError) {
     const expired = /expired/i.test(loadError);
     return (
-      <div className="card-solid p-5" role="alert">
-        <p className="font-medium mb-1">Your cart didn&apos;t load</p>
-        <p className="text-sm text-ink-soft leading-relaxed">{loadError}</p>
-        <div className="flex flex-wrap gap-2 mt-4">
-          {expired ? (
-            <a href="/api/auth/swiggy/login" className="btn-primary text-sm min-h-11">
-              Reconnect Swiggy
-            </a>
-          ) : (
-            <button type="button" onClick={load} className="btn-primary text-sm min-h-11">
-              <RefreshCw size={14} aria-hidden /> Try again
-            </button>
-          )}
-        </div>
+      <div className="plate p-4" role="alert">
+        <p className="font-semibold">The cart didn&apos;t load</p>
+        <p className="mt-1 text-sm text-ink-soft">{loadError}</p>
+        {expired ? (
+          <a href="/api/auth/swiggy/login" className="btn-primary mt-3">
+            Reconnect Swiggy
+          </a>
+        ) : (
+          <button type="button" onClick={load} className="btn-primary mt-3">
+            <RefreshCw size={17} aria-hidden /> Try again
+          </button>
+        )}
       </div>
     );
   }
 
   if (cart?.needsAddress) {
     return (
-      <div className="card-solid p-6">
-        <p className="font-medium mb-1">Choose a delivery address first</p>
-        <p className="text-sm text-ink-muted leading-relaxed">
-          A Swiggy cart belongs to one delivery address, so there is no cart to show until
-          you pick one.
+      <div className="plate p-4">
+        <p className="font-semibold">Choose a delivery address first</p>
+        <p className="mt-1 text-sm text-ink-soft">
+          A Swiggy cart belongs to one delivery address, so there is no cart to show until you pick one.
         </p>
-        <Link href="/settings" className="btn-primary text-sm min-h-11 mt-4">
+        <Link href="/settings" className="btn-primary mt-3">
           Pick an address in Settings
         </Link>
       </div>
@@ -189,15 +194,18 @@ export function CartView({ addressLabel }: { addressLabel: string | null }) {
 
   if (items.length === 0) {
     return (
-      <div className="card-solid p-6">
-        <p className="font-medium mb-1">Your cart is empty</p>
-        <p className="text-sm text-ink-muted leading-relaxed">
-          Ask GlycoCart for something to eat, then add a dish from a result. It lands in
-          your real Swiggy cart and shows up here.
+      <div ref={region} tabIndex={-1} className="plate p-4 outline-none">
+        <p className="font-semibold">The cart is empty</p>
+        <p className="mt-1 text-sm text-ink-soft">
+          {sample
+            ? "Press + beside a dish, or ask for lunch and let the agent add two."
+            : "Ask for something to eat, then add a dish from the list. It goes into your real Swiggy cart and shows up here."}
         </p>
-        <Link href="/chat" className="btn-primary text-sm min-h-11 mt-4">
-          Go to chat
-        </Link>
+        {!sample && (
+          <Link href="/chat" className="btn-primary mt-3">
+            Go to chat
+          </Link>
+        )}
       </div>
     );
   }
@@ -207,95 +215,66 @@ export function CartView({ addressLabel }: { addressLabel: string | null }) {
   // The cart response often carries only a restaurant name, and the update
   // call needs the id. Without it, quantities are read-only here.
   const canEdit = Boolean(cart?.restaurant?.id && cart?.restaurant?.name);
-  const itemCount = items.reduce((n, i) => n + (Number(i.quantity) || 0), 0);
 
   return (
-    <div className="space-y-4">
-      <section className="card-solid p-4" aria-label="Restaurant and address">
-        {cart?.restaurant?.name && (
-          <>
-            <p className="font-medium">{cart.restaurant.name}</p>
-            {cart.restaurant.area && <p className="text-sm text-ink-muted">{cart.restaurant.area}</p>}
-          </>
-        )}
-        {/* A Swiggy cart belongs to one address. If the Swiggy app has a
-            different address selected, this cart looks like it vanished, so
-            name the address rather than leaving it a mystery. */}
-        {addressLabel && (
-          <p className="flex items-start gap-2 text-sm text-ink-soft leading-relaxed mt-1.5">
-            <MapPin size={14} className="shrink-0 mt-1 text-ink-muted" aria-hidden />
-            <span>
-              <span className="sr-only">Delivering to </span>
-              {addressLabel}
-            </span>
-          </p>
-        )}
-        {cart?.delivery_eta && (
-          <p className="text-sm text-ink-muted mt-1">Delivery in about {cart.delivery_eta}</p>
-        )}
-        <p className="text-xs text-ink-muted leading-relaxed mt-3 pt-3 border-t border-ink/10">
-          A Swiggy cart holds dishes from one restaurant. Adding a dish from somewhere else
-          empties this cart first, and GlycoCart asks before doing that.
-        </p>
-      </section>
+    <div ref={region} tabIndex={-1} className="space-y-3 outline-none">
+      <section className="plate px-4 pb-3 pt-3.5" aria-label="Cart">
+        <p className="text-base font-semibold">{cart?.restaurant?.name ?? "Swiggy cart"}</p>
+        {cart?.restaurant?.area && <p className="text-xs text-ink-muted">{cart.restaurant.area}</p>}
+        {/* A Swiggy cart belongs to one address. If the Swiggy app has another
+            one selected, this cart looks like it vanished, so it is named. */}
+        {addressLabel && <p className="text-xs text-ink-muted">Delivering to {addressLabel}</p>}
+        {cart?.delivery_eta && <p className="text-xs text-ink-muted">Delivery in about {cart.delivery_eta}</p>}
 
-      <section aria-label={`${itemCount} ${itemCount === 1 ? "item" : "items"}`}>
-        <ul className="card-solid divide-y divide-ink/10">
+        <ul className="rows mt-2.5 border-t border-well">
           {items.map((i) => {
             const lineBusy = busy === i.menu_item_id;
             const outOfStock = i.in_stock === false;
             return (
-              <li key={i.menu_item_id} className="p-3 flex items-center gap-3">
-                <CartThumb src={i.image_url} />
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium break-words leading-snug">{i.name}</p>
-                  {outOfStock && <p className="text-xs text-ember-text mt-0.5">Out of stock</p>}
+              <li key={i.menu_item_id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+                {i.image_url && <CartThumb src={i.image_url} />}
+                <div className="min-w-0 flex-1 basis-28">
+                  <p className="break-words text-sm font-semibold leading-snug">{i.name}</p>
+                  {outOfStock && <p className="text-xs font-semibold text-rust">Out of stock</p>}
                   {typeof i.price_line === "number" && (
-                    <p className="text-sm tabular-nums text-ink-soft mt-0.5">
+                    <p className="text-sm tabular-nums text-ink-soft">
                       {formatINR(i.price_line)}
                       {typeof i.price_each === "number" && Number(i.quantity) > 1 && (
-                        <span className="ml-1.5 text-xs text-ink-muted">
-                          {formatINR(i.price_each)} each
-                        </span>
+                        <span className="text-xs text-ink-muted">, {formatINR(i.price_each)} each</span>
                       )}
                     </p>
                   )}
                 </div>
 
                 {canEdit ? (
-                  <div
-                    className="flex items-center shrink-0 rounded-full border border-ink/10 bg-cream"
-                    role="group"
-                    aria-label={`Quantity of ${i.name}`}
-                  >
+                  <div className="flex shrink-0 items-center rounded-xl bg-ground" role="group" aria-label={`Quantity of ${i.name}`}>
                     <button
                       type="button"
                       onClick={() => setQuantity(i, i.quantity - 1)}
-                      disabled={busy !== null}
-                      className="size-11 inline-flex items-center justify-center rounded-full text-ink-soft hover:text-ink disabled:opacity-50"
+                      // Not `disabled`: that would drop the keyboard focus on
+                      // every press while the change is on its way.
+                      aria-disabled={busy !== null || undefined}
+                      className="inline-flex size-11 items-center justify-center rounded-xl text-ink hover:bg-well aria-disabled:opacity-50"
                       aria-label={i.quantity <= 1 ? `Remove ${i.name}` : `One fewer ${i.name}`}
                     >
-                      <Minus size={15} aria-hidden />
+                      <Minus size={17} aria-hidden />
                     </button>
-                    <span className="w-6 text-center text-sm tabular-nums" aria-live="polite">
-                      {lineBusy ? (
-                        <Loader2 size={14} className="animate-spin mx-auto" aria-label="Updating" />
-                      ) : (
-                        i.quantity
-                      )}
+                    <span className="w-6 text-center text-sm font-semibold tabular-nums" aria-live="polite">
+                      {lineBusy ? <Loader2 size={16} className="mx-auto animate-spin" aria-label="Updating" /> : i.quantity}
                     </span>
                     <button
                       type="button"
                       onClick={() => setQuantity(i, i.quantity + 1)}
-                      disabled={busy !== null || outOfStock}
-                      className="size-11 inline-flex items-center justify-center rounded-full text-ink-soft hover:text-ink disabled:opacity-50"
+                      disabled={outOfStock}
+                      aria-disabled={busy !== null || undefined}
+                      className="inline-flex size-11 items-center justify-center rounded-xl text-ink hover:bg-well disabled:opacity-50 aria-disabled:opacity-50"
                       aria-label={`One more ${i.name}`}
                     >
-                      <Plus size={15} aria-hidden />
+                      <Plus size={17} aria-hidden />
                     </button>
                   </div>
                 ) : (
-                  <p className="text-sm tabular-nums text-ink-soft shrink-0">
+                  <p className="shrink-0 text-sm tabular-nums text-ink-soft">
                     <span className="sr-only">Quantity </span>&times;{i.quantity}
                   </p>
                 )}
@@ -304,179 +283,143 @@ export function CartView({ addressLabel }: { addressLabel: string | null }) {
           })}
         </ul>
         {actionError && (
-          <p className="text-sm text-ember-text mt-2" role="alert">
+          <p className="border-t border-well py-2 text-sm text-rust" role="alert">
             {actionError}
           </p>
         )}
-      </section>
 
-      {g && <GlucoseSummary g={g} />}
-
-      {/* Every charge as Swiggy states it; nothing computed here. */}
-      {bill && (
-        <section className="card-solid p-4 text-sm" aria-labelledby="bill-heading">
-          <h2 id="bill-heading" className="section-label mb-2">
-            Bill from Swiggy
-          </h2>
-          <dl className="space-y-1.5">
+        {/* Every charge as it was sent; nothing is worked out here. */}
+        {bill && (
+          <dl className="border-t border-well pt-2.5 text-sm">
             {bill.lines.map((l, idx) => (
-              <Row key={`${l.label}-${idx}`} label={l.label} value={l.amount} />
+              <Line key={`${l.label}-${idx}`} label={l.label} value={money(l.amount)} />
             ))}
-            <div className="flex items-center justify-between pt-2 mt-1 border-t border-ink/10 font-medium text-ink">
+            <div className="flex items-baseline justify-between gap-3 pt-1 text-lg font-semibold">
               <dt>To pay</dt>
-              <dd className="tabular-nums">
-                {typeof bill.to_pay === "number" ? formatINR(bill.to_pay) : "Shown in Swiggy"}
-              </dd>
+              <dd className="tabular-nums">{typeof bill.to_pay === "number" ? formatINR(bill.to_pay) : "Shown in Swiggy"}</dd>
             </div>
           </dl>
-          {cart?.offers?.coupon_applied && (
-            <p className="text-xs text-leaf-text mt-2">Coupon {cart.offers.coupon_applied} applied</p>
-          )}
-          {bill.unbalanced && (
-            <p className="text-xs text-ember-text leading-relaxed mt-3">
-              Swiggy&apos;s breakdown here doesn&apos;t add up to its total, so a charge is
-              missing from what it sent. The Swiggy app shows the full bill.
-            </p>
-          )}
-          <p className="text-xs text-ink-muted leading-relaxed mt-3">
-            Swiggy sets these amounts for the address above. The Swiggy app can show a
-            different total when it has another delivery address selected, a coupon applied
-            only there, or a Swiggy One discount. The app&apos;s total is the one you pay.
+        )}
+        {cart?.offers?.coupon_applied && <p className="text-sm text-leaf">Coupon {cart.offers.coupon_applied} applied</p>}
+        {bill?.unbalanced && (
+          <p className="mt-2 text-sm text-rust">
+            These charges don&apos;t add up to the total Swiggy gave, so one is missing from what it sent. The Swiggy app
+            shows the full bill.
+          </p>
+        )}
+        {sample && <p className="text-xs text-ink-muted">Prices and charges are made up.</p>}
+
+        {g && <Estimate g={g} />}
+      </section>
+
+      {!sample && (
+        <p className="px-1 text-xs text-ink-muted">
+          Swiggy sets these amounts for the address above. The Swiggy app can show another total when a different address,
+          a coupon or a Swiggy One discount is in use there. The app&apos;s total is the one you pay. A Swiggy cart holds
+          dishes from one restaurant, and GlycoCart asks before emptying it to start another.
+        </p>
+      )}
+
+      {/* The deliberate end of the road. See cart-tools.ts for why. */}
+      {sample ? (
+        <section className="rounded-2xl bg-well px-4 py-3" aria-labelledby="stop-heading">
+          <h3 id="stop-heading" className="text-base font-semibold">
+            GlycoCart stops here.
+          </h3>
+          <p className="text-sm text-ink-soft">
+            The agent has no tool that can order or pay. With an account, you check out in Swiggy yourself.
+          </p>
+        </section>
+      ) : (
+        <section className="plate px-4 pb-4 pt-3.5" aria-labelledby="stop-heading">
+          <h2 id="stop-heading" className="text-base font-semibold">
+            GlycoCart stops here
+          </h2>
+          <p className="mt-1 text-sm text-ink-soft">
+            It cannot place your order, because a Swiggy order can&apos;t be cancelled from an app, only by phoning
+            Swiggy. This is your real cart, so you check out in Swiggy yourself.
+          </p>
+          <a
+            href="https://www.swiggy.com/checkout"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn-swiggy mt-3 w-full"
+          >
+            Open Swiggy to check out <ExternalLink size={17} aria-hidden />
+            <span className="sr-only">(opens a new tab)</span>
+          </a>
+          <p className="mt-2.5 text-xs text-ink-muted">
+            Not seeing it there? Carts belong to an address, so pick the same one in the Swiggy app.
           </p>
         </section>
       )}
 
-      {/* The deliberate hand-off. See cart-tools.ts for why GlycoCart stops here. */}
-      <section className="rounded-2xl border border-swiggy/40 bg-swiggy/10 p-4" aria-labelledby="checkout-heading">
-        <h2 id="checkout-heading" className="font-medium text-ink">
-          Finish checkout in Swiggy
-        </h2>
-        <p className="text-sm text-ink-soft leading-relaxed mt-1">
-          GlycoCart will not place your order, because Swiggy orders cannot be cancelled
-          from an app, only by calling Swiggy support. This is your real Swiggy cart, so
-          you pay and place the order in Swiggy yourself.
-        </p>
-        <a
-          href="https://www.swiggy.com/checkout"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="btn-swiggy w-full mt-3 min-h-12"
-        >
-          Open Swiggy to check out <ExternalLink size={15} aria-hidden />
-          <span className="sr-only">(opens Swiggy in a new tab)</span>
-        </a>
-        <p className="text-xs text-ink-soft leading-relaxed mt-3">
-          Not seeing it in Swiggy? Carts are per address, so select the same delivery
-          address in the Swiggy app.
-        </p>
-      </section>
-
-      <div className="pt-2">
-        {!confirmClear ? (
-          <button
-            type="button"
-            onClick={() => setConfirmClear(true)}
-            disabled={busy !== null}
-            className="inline-flex items-center min-h-11 px-4 rounded-full border border-ink/10 text-sm text-ember-text hover:bg-cream-deep transition-colors disabled:opacity-50"
-          >
-            Empty cart
-          </button>
-        ) : (
-          <div className="card-solid p-4" role="group" aria-labelledby="clear-q" aria-describedby="clear-d">
-            <p id="clear-q" className="font-medium text-sm">
-              Empty this cart?
-            </p>
-            <p id="clear-d" className="text-sm text-ink-muted leading-relaxed mt-1">
-              This removes every dish from your Swiggy cart, in the Swiggy app too.
-            </p>
-            <div className="flex flex-wrap gap-2 mt-3">
-              <button
-                type="button"
-                onClick={clearCart}
-                disabled={busy !== null}
-                className="inline-flex items-center gap-2 min-h-11 px-4 rounded-full bg-ember text-on-accent text-sm font-medium disabled:opacity-60"
-              >
-                {busy === "clear" && <Loader2 size={14} className="animate-spin" aria-hidden />}
-                Empty cart
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmClear(false)}
-                disabled={busy === "clear"}
-                autoFocus
-                className="inline-flex items-center min-h-11 px-4 rounded-full border border-ink/10 text-sm text-ink-soft hover:text-ink"
-              >
-                Keep it
-              </button>
-            </div>
+      {!confirmClear ? (
+        <button type="button" onClick={() => setConfirmClear(true)} disabled={busy !== null} className="btn-ghost !text-rust">
+          Empty the cart
+        </button>
+      ) : (
+        <div className="plate p-4" role="group" aria-labelledby="clear-q">
+          <p id="clear-q" className="text-sm font-semibold">
+            {sample ? "Take every dish out of the sample cart?" : "Take every dish out of your Swiggy cart? It empties in the Swiggy app too."}
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" onClick={clearCart} disabled={busy !== null} className="btn-danger">
+              {busy === "clear" && <Loader2 size={17} className="animate-spin" aria-hidden />}
+              Empty the cart
+            </button>
+            <button type="button" onClick={() => setConfirmClear(false)} disabled={busy === "clear"} autoFocus className="btn-line">
+              Keep it
+            </button>
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }
 
+const money = (n: number) => (n < 0 ? `-${formatINR(-n)}` : formatINR(n));
+
 /**
- * The combined estimate. The server's `note` is written for the agent (it ends
- * in an instruction to the model), so the copy here is built from the counts.
- * When nothing in the cart was recognised, the totals would read as zero
- * carbs, which is an invented number, so they are not shown at all.
+ * What the cart adds up to. When no dish was recognised the totals would read
+ * as zero carbs, which is an invented number, so they are not shown at all.
  */
-function GlucoseSummary({ g }: { g: NonNullable<Cart["glucose"]> }) {
+function Estimate({ g }: { g: NonNullable<Cart["glucose"]> }) {
   const total = g.scored_items + g.unscored_items;
-
   return (
-    <section className="card-solid p-4" aria-labelledby="glucose-heading">
-      <h2 id="glucose-heading" className="section-label mb-3">
-        Estimated glucose load
-      </h2>
-
+    <div className="mt-2.5 border-t border-well pt-2.5 text-sm">
+      <h3 className="section-label">Estimated for this cart</h3>
       {g.scored_items === 0 ? (
-        <p className="text-sm text-ink-soft leading-relaxed">
-          None of these dishes matched our food tables, so there is no estimate for this
-          cart. Swiggy publishes no nutrition data, and GlycoCart does not guess.
+        <p className="mt-1 text-ink-soft">
+          None of these dishes is in the food tables, so there is no estimate. Swiggy publishes no nutrition figures, and
+          GlycoCart does not guess.
         </p>
       ) : (
         <>
-          <dl className="grid grid-cols-3 gap-2 text-center mb-3">
-            <Stat label="carbs" value={`${g.total_carbs_g}g`} />
-            <Stat label="kcal" value={`${g.total_calories}`} />
-            <Stat
-              label="top peak mg/dL"
-              value={g.highest_single_item_peak_mg_dl ? `${g.highest_single_item_peak_mg_dl}` : "n/a"}
+          <dl className="mt-1">
+            <Line
+              label="Carbs, about"
+              value={g.day_carbs_g ? `${g.total_carbs_g} g of ${g.day_carbs_g} g a day` : `${g.total_carbs_g} g`}
             />
+            <Line label="Energy, about" value={`${g.total_calories.toLocaleString("en-IN")} kcal`} />
           </dl>
-          <p className="text-xs text-ink-muted leading-relaxed">
-            Estimated from dish names, not measured.{" "}
-            {g.unscored_items > 0 && (
-              <span className="text-ink-soft">
-                {g.unscored_items} of {total} {total === 1 ? "dish" : "dishes"} could not be
-                estimated and {g.unscored_items === 1 ? "is" : "are"} left out of these totals.{" "}
-              </span>
-            )}
-            The peak is the highest single dish, not the whole meal added up.
-          </p>
+          {g.unscored_items > 0 && (
+            <p className="mt-1 text-xs text-ink-muted">
+              {g.unscored_items} of {total} {total === 1 ? "dish" : "dishes"} could not be estimated and{" "}
+              {g.unscored_items === 1 ? "is" : "are"} left out of these.
+            </p>
+          )}
         </>
       )}
-    </section>
-  );
-}
-
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="bg-cream py-2.5 px-1 rounded-lg flex flex-col-reverse">
-      <dt className="text-xs text-ink-muted mt-1.5">{label}</dt>
-      <dd className="text-base font-medium leading-none tabular-nums">{value}</dd>
     </div>
   );
 }
 
-function Row({ label, value }: { label: string; value?: number }) {
-  if (typeof value !== "number") return null;
+function Line({ label, value }: { label: string; value: string }) {
   return (
-    <div className={cn("flex items-center justify-between", value < 0 ? "text-leaf-text" : "text-ink-soft")}>
+    <div className="flex items-baseline justify-between gap-3 py-0.5 text-ink-soft">
       <dt>{label}</dt>
-      <dd className="tabular-nums">{value < 0 ? `-${formatINR(-value)}` : formatINR(value)}</dd>
+      <dd className="text-right tabular-nums">{value}</dd>
     </div>
   );
 }

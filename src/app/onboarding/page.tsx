@@ -1,9 +1,12 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import Image from "next/image";
 import Link from "next/link";
 import { getSessionUid } from "@/lib/session";
 import { getProfile } from "@/lib/db";
+import { BowlMark } from "@/components/bowl-mark";
 import { OnboardingWizard } from "@/components/onboarding-wizard";
+
+export const metadata: Metadata = { title: "Your details", robots: { index: false } };
 
 export default async function OnboardingPage() {
   const uid = await getSessionUid();
@@ -18,12 +21,10 @@ export default async function OnboardingPage() {
   }
 
   return (
-    <main className="relative min-h-dvh px-5 md:px-10 py-8">
-      {/* The step count lives in the wizard, next to the progress bar. The old
-          "step 1 of 2" label here described a flow that no longer exists. */}
-      <header className="max-w-2xl mx-auto flex items-center gap-3 mb-8 min-h-11">
-        <Image src="/glycocart_logo.png" alt="" width={32} height={32} className="rounded-full" />
-        <span className="display text-lg font-medium">GlycoCart</span>
+    <main className="relative min-h-dvh px-4 sm:px-8 py-8">
+      <header className="max-w-2xl mx-auto flex items-center gap-2.5 mb-8 min-h-11">
+        <BowlMark />
+        <span className="text-xl font-semibold">GlycoCart</span>
         {existing && (
           <Link href="/profile" className="btn-ghost min-h-11 ml-auto -mr-3">
             Cancel

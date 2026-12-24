@@ -45,7 +45,8 @@ function calledToolNames(source: string): string[] {
   return names;
 }
 
-const sources = readdirSync(LIB)
+// lib/sample is read too: its made-up Swiggy must not answer an order either.
+const sources = [...readdirSync(LIB), ...readdirSync(join(LIB, "sample")).map((f) => join("sample", f))]
   .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))
   .map((f) => ({ file: f, text: readFileSync(join(LIB, f), "utf8") }));
 
@@ -107,5 +108,27 @@ for (const bad of [...FORBIDDEN, "update_food_cart", "flush_food_cart", "apply_f
 for (const ok of ["get_food_cart", "search_menu", "get_restaurant_menu", "your_go_to_items"]) {
   assert.equal(isReadOnlyDebugTool(ok), true, `debug route should allow read-only ${ok}`);
 }
+
+// The same rule on the objects themselves: whatever the agent is handed, signed
+// in or in the sample, holds none of these, and every tool has words for the
+// screen. The landing page lists the tools from this same call.
+const { buildToolset, FORBIDDEN_TOOLS } = require("./tools") as typeof import("./tools");
+const { TOOL_WORDS, WITHHELD_WORDS } = require("./tool-words") as typeof import("./tool-words");
+const { sampleProfile, DEFAULT_DETAILS } = require("./sample/person") as typeof import("./sample/person");
+const { sampleClient } = require("./sample/client") as typeof import("./sample/client");
+
+assert.deepEqual([...FORBIDDEN_TOOLS].sort(), [...FORBIDDEN].sort(), "this list and the one in tools.ts must agree");
+assert.deepEqual(Object.keys(WITHHELD_WORDS).sort(), [...FORBIDDEN].sort(), "every withheld tool is named on the landing page");
+
+const nobody = {} as any;
+const person = sampleProfile(DEFAULT_DETAILS);
+const everything = Object.keys(buildToolset(person, nobody, nobody, nobody));
+const sampled = Object.keys(buildToolset(person, sampleClient({ get: () => nobody, set: () => {} })));
+for (const names of [everything, sampled]) {
+  assert.ok(names.length >= 12, `sanity: expected the food tools, found ${names.length}`);
+  assert.deepEqual(names.filter((n) => FORBIDDEN.includes(n)), [], "a checkout, payment or booking tool is registered");
+}
+assert.deepEqual(everything.filter((n) => !TOOL_WORDS[n]), [], "a tool has no words for the screen");
+assert.deepEqual(Object.keys(TOOL_WORDS).filter((n) => !everything.includes(n)), [], "words for a tool that no longer exists");
 
 console.log("cart-safety: no checkout or payment tool is reachable by the agent");

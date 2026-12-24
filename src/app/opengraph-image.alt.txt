@@ -1,0 +1,1 @@
+The GlycoCart front page: one made-up lunch menu in the order a search lists it, each dish joined by a line to its place in one person's order.

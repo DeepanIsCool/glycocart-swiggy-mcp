@@ -1,35 +1,18 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { getSessionUid } from "@/lib/session";
 import { getProfile } from "@/lib/db";
 import { getSwiggyClient, closeClients } from "@/lib/swiggy-mcp-client";
 import { RecoverIfExpired } from "@/components/session-recovery";
-import { parseOrderedAt } from "@/lib/order-time";
 import { buildOrderTools } from "@/lib/orders-tools";
-import { BottomNav } from "@/components/bottom-nav";
-import { formatINR } from "@/lib/utils";
+import { AppNav } from "@/components/app-nav";
+import { OrderList, type PastOrder } from "@/components/order-list";
 
 export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: "Orders", robots: { index: false } };
 
 type LoadError = { message: string; action: "address" | "reconnect" | "retry" };
-
-/**
- * Swiggy's `orderedTime` may be an epoch value or a date string. Show it only
- * when it parses, rather than a garbled date. Formatted in IST because every
- * Swiggy order is in India and this renders on a server whose clock is UTC.
- */
-function formatOrderedAt(raw: unknown): string | null {
-  const d = parseOrderedAt(raw);
-  if (!d) return typeof raw === "string" && raw.trim() ? raw : null;
-  return new Intl.DateTimeFormat("en-IN", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    timeZone: "Asia/Kolkata"
-  }).format(d);
-}
 
 export default async function OrdersPage() {
   const uid = await getSessionUid();
@@ -37,7 +20,7 @@ export default async function OrdersPage() {
   const profile = await getProfile(uid);
   if (!profile) redirect("/onboarding");
 
-  let orders: any[] = [];
+  let orders: PastOrder[] = [];
   let error: LoadError | null = null;
 
   if (!profile.defaultAddressId) {
@@ -71,12 +54,13 @@ export default async function OrdersPage() {
 
   return (
     <>
-      <main className="app-scroll px-5 md:px-10 pt-8">
+      <AppNav />
+      <main id="main" className="app-scroll px-4 sm:px-8 pt-8">
         <div className="max-w-2xl mx-auto">
           <div className="mb-6">
-            <h1 className="display text-4xl leading-tight">Orders</h1>
+            <h1 className="display text-4xl">Orders</h1>
             <p className="text-ink-muted text-sm mt-1">
-              Orders you placed in Swiggy, each with an estimate of its glucose impact.
+              Orders you placed in Swiggy, each with an estimate of its carbs.
             </p>
           </div>
 
@@ -84,23 +68,23 @@ export default async function OrdersPage() {
             // An expired access token can't be refreshed while rendering here;
             // try once through a route handler before asking to reconnect.
             <RecoverIfExpired expired={error.action === "reconnect"}>
-            <div className="card-solid p-5 mb-4" role="alert">
-              <p className="font-medium mb-1">Orders didn&apos;t load</p>
-              <p className="text-sm text-ink-soft leading-relaxed">{error.message}</p>
+            <div className="plate p-5 mb-4" role="alert">
+              <p className="font-semibold mb-1">Orders didn&apos;t load</p>
+              <p className="text-sm text-ink-soft">{error.message}</p>
               <div className="mt-4">
                 {error.action === "address" && (
-                  <Link href="/settings" className="btn-primary text-sm min-h-11">
+                  <Link href="/settings" className="btn-primary">
                     Pick an address in Settings
                   </Link>
                 )}
                 {error.action === "reconnect" && (
-                  <a href="/api/auth/swiggy/login" className="btn-primary text-sm min-h-11">
+                  <a href="/api/auth/swiggy/login" className="btn-primary">
                     Reconnect Swiggy
                   </a>
                 )}
                 {/* A full navigation to this page re-runs the server fetch. */}
                 {error.action === "retry" && (
-                  <a href="/orders" className="btn-primary text-sm min-h-11">
+                  <a href="/orders" className="btn-primary">
                     Try again
                   </a>
                 )}
@@ -110,100 +94,20 @@ export default async function OrdersPage() {
           )}
 
           {!error && orders.length === 0 && (
-            <div className="card-solid p-6">
-              <p className="font-medium mb-1">No orders yet</p>
-              <p className="text-sm text-ink-muted leading-relaxed">
+            <div className="plate p-6">
+              <p className="font-semibold mb-1">No orders yet</p>
+              <p className="text-sm text-ink-muted">
                 Orders you place in the Swiggy app for this delivery address show up here.
               </p>
-              <Link href="/chat" className="btn-primary text-sm min-h-11 mt-4">
+              <Link href="/chat" className="btn-primary mt-4">
                 Find something to eat
               </Link>
             </div>
           )}
 
-          {orders.length > 0 && (
-            <>
-              <p className="text-xs text-ink-muted leading-relaxed mb-3">
-                Glucose figures are retrospective estimates from item names. Swiggy stores no
-                nutrition data, so use them to spot patterns, not as precise numbers.
-              </p>
-
-              <ul className="space-y-3">
-                {orders.map((o, idx) => {
-                  const when = formatOrderedAt(o.ordered_at);
-                  const status: string | null = o.is_active
-                    ? (o.delivery_status ?? "In progress")
-                    : (o.status ?? null);
-                  const items: string[] = Array.isArray(o.items) ? o.items : [];
-                  const meta = [when, o.area].filter(Boolean).join(", ");
-                  return (
-                    <li key={o.order_id ?? idx} className="card-solid p-4">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <p className="font-medium text-sm break-words">
-                            {o.restaurant ?? "Swiggy order"}
-                          </p>
-                          {meta && <p className="text-xs text-ink-muted mt-0.5">{meta}</p>}
-                        </div>
-                        <div className="text-right shrink-0">
-                          {o.total != null && (
-                            <p className="text-sm tabular-nums">
-                              {typeof o.total === "number" ? formatINR(o.total) : o.total}
-                            </p>
-                          )}
-                          {status && (
-                            <p
-                              className={
-                                o.is_active ? "text-xs font-medium text-leaf-text" : "text-xs text-ink-muted"
-                              }
-                            >
-                              {status}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-
-                      {items.length > 0 && (
-                        <p className="text-sm text-ink-soft leading-relaxed mt-2">{items.join(", ")}</p>
-                      )}
-
-                      <div className="mt-3 pt-3 border-t border-ink/10 text-xs">
-                        {o.glucose ? (
-                          <dl className="flex flex-wrap gap-x-4 gap-y-1 text-ink-soft">
-                            <div>
-                              <dt className="sr-only">Estimated carbohydrate</dt>
-                              <dd className="tabular-nums">Est. {o.glucose.estimated_carbs_g}g carbs</dd>
-                            </div>
-                            <div>
-                              <dt className="sr-only">Estimated highest single-dish peak</dt>
-                              <dd className="tabular-nums">
-                                Est. peak {o.glucose.highest_item_peak_mg_dl} mg/dL
-                              </dd>
-                            </div>
-                            {o.glucose.items_unscored > 0 && (
-                              <div className="text-ink-muted">
-                                <dt className="sr-only">Coverage</dt>
-                                <dd>
-                                  {o.glucose.items_scored} of {items.length} items estimated
-                                </dd>
-                              </div>
-                            )}
-                          </dl>
-                        ) : (
-                          <p className="text-ink-muted">
-                            Not estimated. None of these items matched our food tables.
-                          </p>
-                        )}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            </>
-          )}
+          {orders.length > 0 && <OrderList orders={orders} />}
         </div>
       </main>
-      <BottomNav />
     </>
   );
 }

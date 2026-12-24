@@ -1,68 +1,46 @@
 import type { Config } from "tailwindcss";
 
+// Every colour resolves through a CSS variable, so the dark theme is one block
+// in globals.css rather than a `dark:` prefix on every element. Values are
+// space-separated RGB; the alpha slot keeps `bg-ink/10` working.
+const token = (name: string) => `rgb(var(--${name}) / <alpha-value>)`;
+
 const config: Config = {
   content: ["./src/**/*.{ts,tsx}"],
   theme: {
+    // In em, not px, so larger text in the browser's settings moves to the
+    // narrower layout. The same sizes as Tailwind's own at the default 16px.
+    screens: { sm: "40em", md: "48em", lg: "64em", xl: "80em" },
     extend: {
-      // Every colour resolves through a CSS variable so the dark theme is one
-      // block in globals.css rather than a `dark:` prefix on every element.
-      // Values are space-separated RGB; the alpha slot keeps `bg-ink/10` working.
       colors: {
-        ink: {
-          DEFAULT: "rgb(var(--ink) / <alpha-value>)",
-          soft: "rgb(var(--ink-soft) / <alpha-value>)",
-          muted: "rgb(var(--ink-muted) / <alpha-value>)"
-        },
-        cream: {
-          DEFAULT: "rgb(var(--cream) / <alpha-value>)",
-          warm: "rgb(var(--cream-warm) / <alpha-value>)",
-          deep: "rgb(var(--cream-deep) / <alpha-value>)"
-        },
-        leaf: {
-          DEFAULT: "rgb(var(--leaf) / <alpha-value>)",
-          soft: "rgb(var(--leaf-soft) / <alpha-value>)",
-          pale: "rgb(var(--leaf-pale) / <alpha-value>)",
-          text: "rgb(var(--leaf-text) / <alpha-value>)"
-        },
-        ember: {
-          DEFAULT: "rgb(var(--ember) / <alpha-value>)",
-          soft: "rgb(var(--ember-soft) / <alpha-value>)",
-          text: "rgb(var(--ember-text) / <alpha-value>)"
-        },
-        sage: { DEFAULT: "rgb(var(--sage) / <alpha-value>)" },
-        swiggy: {
-          DEFAULT: "rgb(var(--swiggy) / <alpha-value>)",
-          ink: "rgb(var(--swiggy-ink) / <alpha-value>)",
-          muted: "rgb(var(--swiggy-muted) / <alpha-value>)",
-          text: "rgb(var(--swiggy-text) / <alpha-value>)"
-        },
-        // Label on a filled accent (Swiggy orange, ember). Deliberately does not
-        // follow the theme — a light label on orange is 2.16:1.
-        "on-accent": "rgb(var(--on-accent) / <alpha-value>)"
+        ground: token("ground"),
+        plate: token("plate"),
+        well: token("well"),
+        edge: token("edge"),
+        ink: { DEFAULT: token("ink"), soft: token("ink-soft"), muted: token("ink-muted") },
+        leaf: { DEFAULT: token("leaf"), pale: token("leaf-pale") },
+        turmeric: { DEFAULT: token("turmeric"), pale: token("turmeric-pale") },
+        rust: { DEFAULT: token("rust"), pale: token("rust-pale") },
+        nonveg: token("nonveg"),
+        "on-fill": token("on-fill"),
+        swiggy: { DEFAULT: token("swiggy"), text: token("swiggy-text") },
+        "on-accent": token("on-accent")
       },
       fontFamily: {
-        display: ["Fraunces", "ui-serif", "Georgia", "serif"],
-        sans: ["Geist", "system-ui", "sans-serif"],
-        mono: ["'JetBrains Mono'", "ui-monospace", "monospace"]
+        sans: ["var(--font-anek)", "system-ui", "sans-serif"],
+        // Only for the raw data of a step the agent took.
+        mono: ["ui-monospace", "SFMono-Regular", "Menlo", "monospace"]
       },
-      keyframes: {
-        "fade-up": {
-          "0%": { opacity: "0", transform: "translateY(8px)" },
-          "100%": { opacity: "1", transform: "translateY(0)" }
-        },
-        shimmer: {
-          "0%": { backgroundPosition: "-200% 0" },
-          "100%": { backgroundPosition: "200% 0" }
-        },
-        "pulse-dot": {
-          "0%, 100%": { opacity: "0.4" },
-          "50%": { opacity: "1" }
-        }
-      },
-      animation: {
-        "fade-up": "fade-up 0.5s cubic-bezier(0.16, 1, 0.3, 1) both",
-        shimmer: "shimmer 2s linear infinite",
-        "pulse-dot": "pulse-dot 1.4s ease-in-out infinite"
+      // Nothing on screen is set below 15px.
+      fontSize: {
+        xs: ["0.9375rem", { lineHeight: "1.375rem" }],
+        sm: ["1rem", { lineHeight: "1.5rem" }],
+        base: ["1.0625rem", { lineHeight: "1.6rem" }],
+        lg: ["1.1875rem", { lineHeight: "1.65rem" }],
+        xl: ["1.375rem", { lineHeight: "1.75rem" }],
+        "2xl": ["1.625rem", { lineHeight: "1.95rem" }],
+        "3xl": ["2rem", { lineHeight: "2.25rem" }],
+        "4xl": ["2.375rem", { lineHeight: "2.5rem" }]
       }
     }
   },

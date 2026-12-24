@@ -2,15 +2,15 @@ import type { Dish } from "./catalog";
 import type { UserProfile } from "./profile";
 
 /**
- * Personal glycemic prediction.
+ * How a dish is expected to act on one person.
  *
- * In production: gradient-boosted model trained on (user_id, food_vector, time_of_day,
- * prior_activity, sleep_score) → AUC + peak. See methodology in:
+ * A closed-form approximation: glycemic load, scaled by the person's carb
+ * sensitivity, damped by fibre and slowed by protein and fat. It is not a
+ * trained model and has not been calibrated or tested against anyone's
+ * readings, so its output ranks dishes against each other and is shown as an
+ * estimate. The idea that people respond differently to the same food is from:
  *   Berry et al. PREDICT-1 (Nat Med, 2020)
  *   Mendes-Soares et al. (JAMA Netw Open, 2019)
- *
- * Demo version: closed-form approximation using glycemic load + persona modifiers.
- * Calibrated to produce realistic curves resembling real CGM traces.
  */
 
 export interface GlucosePrediction {

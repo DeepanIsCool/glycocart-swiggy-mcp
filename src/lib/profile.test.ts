@@ -13,6 +13,8 @@ import {
   deriveCalorieTarget,
   buildUserProfile,
   calorieTargetDetail,
+  conditionLabelFor,
+  workingFor,
   type CalibrationAnswers
 } from "./profile";
 
@@ -114,6 +116,33 @@ assert.equal(profile.conditionLabel, "PCOS with insulin resistance");
   assert.equal(d.target, 1200);
   assert.equal(d.limit, "floor");
   assert.equal(calorieTargetDetail({ ...base, age: 30, heightCm: 170, weightKg: 65, sex: "male" }).limit, null);
+}
+
+// The label is looked up from the id, so a profile saved with the old wording
+// shows the new one without being saved again.
+assert.equal(conditionLabelFor("general"), "No diagnosis");
+assert.equal(conditionLabelFor("t2d"), "Type 2 diabetes");
+assert.equal(conditionLabelFor("not-an-id" as any), "No diagnosis", "an id from another version still has a label");
+
+// The working is shown to people and handed to the agent. It speaks of carbs
+// and of how strictly a dish is judged, and offers nothing the app doesn't have.
+for (const condition of ["general", "pcos", "pcos_ir", "prediabetes", "t2d"] as const) {
+  for (const labs of [{}, { hba1c: 6 }, { fastingGlucose: 101 }]) {
+    const lines = deriveMetabolicProfile({ ...base, condition, ...labs }).derivation;
+    assert.doesNotMatch(lines.join(" "), /glucose|CGM|spike|\u2014/i);
+    assert.match(lines[lines.length - 1], /estimates, not clinical measurements/, "the last line says what these are");
+  }
+}
+
+// The working is written again from the answers, so an older profile reads in
+// today's words. If the figures no longer agree, the saved lines are kept: the
+// explanation must match the numbers beside it.
+{
+  const p = buildUserProfile("uid-2", { ...base, condition: "t2d" });
+  const old = { ...p, metabolic: { ...p.metabolic, derivation: ["old wording"] } };
+  assert.deepEqual(workingFor(old), p.metabolic.derivation);
+  const other = { ...old, metabolic: { ...old.metabolic, fastingBaseline: 99 } };
+  assert.deepEqual(workingFor(other), ["old wording"]);
 }
 
 console.log("profile: all checks passed");

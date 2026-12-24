@@ -454,7 +454,7 @@ export function OnboardingWizard({ initial }: { initial?: Partial<CalibrationAns
           {STEPS.map((id, i) => (
             <div
               key={id}
-              className={cn("h-1 flex-1 rounded-full transition-colors", i <= step ? "bg-swiggy" : "bg-ink/10")}
+              className={cn("h-1 flex-1 rounded-full transition-colors", i <= step ? "bg-leaf" : "bg-ink/15")}
             />
           ))}
         </div>
@@ -462,7 +462,7 @@ export function OnboardingWizard({ initial }: { initial?: Partial<CalibrationAns
 
       {restored && (
         <div
-          className="mb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl border border-ink/10 bg-cream-warm px-4 py-2"
+          className="mb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl border border-well bg-plate px-4 py-2"
           role="status"
         >
           <p className="text-sm text-ink-soft">Picked up the answers you hadn&apos;t saved yet.</p>
@@ -506,7 +506,7 @@ export function OnboardingWizard({ initial }: { initial?: Partial<CalibrationAns
           headingRef={headingRef}
           step={step}
           title="What are you managing?"
-          sub="This sets the starting point for your estimates. It does not diagnose anything, and GlycoCart is not medical advice."
+          sub="This sets how strictly dishes are judged. It does not diagnose anything, and GlycoCart is not medical advice."
         >
           <div role="group" aria-label="What are you managing?" className="grid gap-2">
             {CONDITIONS.map((c) => (
@@ -516,17 +516,17 @@ export function OnboardingWizard({ initial }: { initial?: Partial<CalibrationAns
                 aria-pressed={a.condition === c.id}
                 onClick={() => set("condition", c.id)}
                 className={cn(
-                  "text-left rounded-xl border px-4 py-3 min-h-11 transition-colors flex items-start gap-3",
+                  "flex min-h-11 items-start gap-3 rounded-xl border-[1.5px] bg-plate px-4 py-3 text-left transition-colors",
                   a.condition === c.id
-                    ? "border-leaf bg-leaf-pale/40"
-                    : "border-ink/10 bg-cream-warm hover:bg-cream-deep"
+                    ? "border-leaf !bg-leaf-pale"
+                    : "border-transparent hover:border-edge"
                 )}
               >
                 <span className="min-w-0 flex-1">
-                  <span className="block font-medium text-sm">{c.label}</span>
+                  <span className="block font-semibold text-sm">{c.label}</span>
                   <span className="block text-ink-muted text-sm mt-0.5">{c.blurb}</span>
                 </span>
-                {a.condition === c.id && <Check size={16} className="text-leaf-text mt-0.5 shrink-0" aria-hidden="true" />}
+                {a.condition === c.id && <Check size={16} className="text-leaf mt-0.5 shrink-0" aria-hidden="true" />}
               </button>
             ))}
           </div>
@@ -538,7 +538,7 @@ export function OnboardingWizard({ initial }: { initial?: Partial<CalibrationAns
           headingRef={headingRef}
           step={step}
           title="Where should we look for food?"
-          sub="These are the addresses saved on your Swiggy account. Picking one now means we never have to interrupt you to ask later."
+          sub="These are the addresses saved on your Swiggy account. Pick the one you order to most; you can change it in Settings."
         >
           {ctxState === "loading" && (
             <p className="flex items-center gap-2 text-ink-muted text-sm" role="status">
@@ -547,8 +547,8 @@ export function OnboardingWizard({ initial }: { initial?: Partial<CalibrationAns
           )}
 
           {ctxState === "failed" && addressCount === 0 && (
-            <div className="rounded-xl border border-ember/30 bg-ember-soft/20 p-4" role="alert">
-              <p className="text-sm text-ink-soft leading-relaxed">
+            <div className="rounded-xl border border-rust/30 bg-rust-pale p-4" role="alert">
+              <p className="text-sm text-ink-soft">
                 Couldn&apos;t read your addresses from Swiggy just now. Try again, or carry on
                 and pick one later in Settings.
               </p>
@@ -563,8 +563,8 @@ export function OnboardingWizard({ initial }: { initial?: Partial<CalibrationAns
           )}
 
           {ctxState === "ready" && addressCount === 0 && (
-            <div className="rounded-xl border border-ember/30 bg-ember-soft/20 p-4">
-              <p className="text-sm text-ink-soft leading-relaxed">
+            <div className="rounded-xl border border-rust/30 bg-rust-pale p-4">
+              <p className="text-sm text-ink-soft">
                 Your Swiggy account has no saved addresses. Restaurant search needs one,
                 so add an address in the Swiggy app. You can finish here and pick it
                 later in Settings.
@@ -578,28 +578,28 @@ export function OnboardingWizard({ initial }: { initial?: Partial<CalibrationAns
                 <button
                   key={addr.id}
                   type="button"
-                    aria-pressed={a.defaultAddressId === addr.id}
+                  aria-pressed={a.defaultAddressId === addr.id}
                   onClick={() =>
                     setA((prev) => ({ ...prev, defaultAddressId: addr.id, defaultAddressLabel: addr.addressLine }))
                   }
                   className={cn(
-                    "text-left rounded-xl border px-4 py-3 min-h-11 transition-colors flex items-start gap-3",
+                    "flex min-h-11 items-start gap-3 rounded-xl border-[1.5px] bg-plate px-4 py-3 text-left transition-colors",
                     a.defaultAddressId === addr.id
-                      ? "border-leaf bg-leaf-pale/40"
-                      : "border-ink/10 bg-cream-warm hover:bg-cream-deep"
+                      ? "border-leaf !bg-leaf-pale"
+                      : "border-transparent hover:border-edge"
                   )}
                 >
                   <MapPin size={15} className="text-ink-muted mt-0.5 shrink-0" aria-hidden="true" />
                   <span className="min-w-0 flex-1">
                     {(addr.tag || addr.category) && (
                       <span className="section-label block mb-0.5">
-                        {[addr.tag, addr.category].filter(Boolean).join(" · ")}
+                        {[addr.tag, addr.category].filter(Boolean).join(", ")}
                       </span>
                     )}
-                    <span className="block text-sm line-clamp-2">{addr.addressLine}</span>
+                    <span className="text-sm line-clamp-2">{addr.addressLine}</span>
                   </span>
                   {a.defaultAddressId === addr.id && (
-                    <Check size={16} className="text-leaf-text mt-0.5 shrink-0" aria-hidden="true" />
+                    <Check size={16} className="text-leaf mt-0.5 shrink-0" aria-hidden="true" />
                   )}
                 </button>
               ))}
@@ -647,11 +647,10 @@ export function OnboardingWizard({ initial }: { initial?: Partial<CalibrationAns
               if (msg) setErrors((p) => ({ ...p, fastingGlucose: msg }));
             }}
           />
-          <p className="text-sm text-ink-muted leading-relaxed">
-            Fasting glucose becomes your baseline directly. An HbA1c on its own is
-            converted with the ADA average-glucose formula, and it also nudges how
-            strongly carbs are expected to affect you. Either way the result is an
-            estimate, not a measurement.
+          <p className="text-sm text-ink-muted">
+            A fasting glucose value becomes your baseline directly. An HbA1c on its own is
+            converted with the ADA formula, and it also changes how much carbs count against
+            a dish. Either way the result is an estimate, not a measurement.
           </p>
         </Section>
       )}
@@ -661,7 +660,7 @@ export function OnboardingWizard({ initial }: { initial?: Partial<CalibrationAns
           headingRef={headingRef}
           step={step}
           title="How does your body usually behave?"
-          sub="This shapes how sharply we expect carbs to hit you. The middle answers are already picked; change any that don't fit."
+          sub="This changes how much carbs count against a dish. The middle answers are already picked; change any that don't fit."
         >
           <Choice
             label="After a carb-heavy meal, do you crash?"
@@ -737,7 +736,7 @@ export function OnboardingWizard({ initial }: { initial?: Partial<CalibrationAns
                 id={fieldId("sex")}
                 value={a.sex}
                 onChange={(e) => set("sex", e.target.value as CalibrationAnswers["sex"])}
-                className={inputClass(false)}
+                className={cn(inputClass(false), "picker")}
               >
                 <option value="unspecified">Prefer not to say</option>
                 <option value="female">Female</option>
@@ -746,7 +745,7 @@ export function OnboardingWizard({ initial }: { initial?: Partial<CalibrationAns
             </div>
           </div>
           {bodyMetricsCount > 0 && bodyMetricsCount < 3 && (
-            <p className="text-sm text-ink-muted leading-relaxed">
+            <p className="text-sm text-ink-muted">
               The calculation needs all three of age, weight and height. With only{" "}
               {bodyMetricsCount === 1 ? "one" : "two"}, the default target above is used.
             </p>
@@ -759,7 +758,7 @@ export function OnboardingWizard({ initial }: { initial?: Partial<CalibrationAns
           headingRef={headingRef}
           step={step}
           title="Food preferences"
-          sub="What you eat, what you avoid, and anything you already know spikes you. All optional."
+          sub="What you eat, what you avoid, and anything that never sits well with you. All optional."
         >
           <ChipGroup
             label="Dietary preferences"
@@ -774,11 +773,11 @@ export function OnboardingWizard({ initial }: { initial?: Partial<CalibrationAns
             onToggle={(v) => toggle("blocklist", v)}
           />
           {(ctx?.frequentItems.length ?? 0) > 0 && (
-            <div className="rounded-xl border border-ink/10 bg-cream-warm p-4">
+            <div className="rounded-xl border border-well bg-plate p-4">
               <p className="section-label mb-1">From your recent Swiggy orders</p>
-              <p className="text-sm text-ink-muted mb-3 leading-relaxed">
-                Mark anything that reliably spikes you, or that always sits well. We
-                can&apos;t tell from an order how it affected your glucose. Only you know that.
+              <p className="text-sm text-ink-muted mb-3">
+                Mark anything that always sits well with you, or never does. An order
+                can&apos;t tell us how you felt after it. Only you know that.
               </p>
               <ul className="space-y-2">
                 {ctx!.frequentItems.map((item) => {
@@ -792,12 +791,7 @@ export function OnboardingWizard({ initial }: { initial?: Partial<CalibrationAns
                         onClick={() => markFood("safeFoods", item)}
                         aria-pressed={isSafe}
                         aria-label={`${item} sits well`}
-                        className={cn(
-                          "min-h-11 rounded-full border px-3 text-sm transition-colors shrink-0",
-                          isSafe
-                            ? "border-leaf bg-leaf-pale text-leaf-text"
-                            : "border-ink/10 text-ink-muted hover:bg-cream-deep"
-                        )}
+                        className={cn("chip shrink-0", isSafe && "chip-on")}
                       >
                         Sits well
                       </button>
@@ -805,15 +799,10 @@ export function OnboardingWizard({ initial }: { initial?: Partial<CalibrationAns
                         type="button"
                         onClick={() => markFood("triggers", item)}
                         aria-pressed={isTrigger}
-                        aria-label={`${item} spikes me`}
-                        className={cn(
-                          "min-h-11 rounded-full border px-3 text-sm transition-colors shrink-0",
-                          isTrigger
-                            ? "border-ember/40 bg-ember-soft/40 text-ember-text"
-                            : "border-ink/10 text-ink-muted hover:bg-cream-deep"
-                        )}
+                        aria-label={`${item} doesn't sit well`}
+                        className={cn("chip shrink-0", isTrigger && "!bg-rust !text-on-fill !shadow-none")}
                       >
-                        Spikes
+                        Doesn&apos;t
                       </button>
                     </li>
                   );
@@ -825,7 +814,7 @@ export function OnboardingWizard({ initial }: { initial?: Partial<CalibrationAns
           <FreeList
             id={fieldId("triggers")}
             error={errors.triggers}
-            label="Foods you know spike you"
+            label="Foods that don't sit well"
             hint="For example white rice, chole bhature"
             values={a.triggers}
             draft={pending.triggers}
@@ -842,16 +831,15 @@ export function OnboardingWizard({ initial }: { initial?: Partial<CalibrationAns
             onDraft={(v) => setPending((p) => ({ ...p, safeFoods: v }))}
             onChange={(v) => set("safeFoods", v)}
           />
-          <p className="text-sm text-ink-muted leading-relaxed">
-            You can change any answer later from Profile. Saving builds estimates
-            only; it does not order anything.
+          <p className="text-sm text-ink-muted">
+            You can change any answer later from Profile. Saving does not order anything.
           </p>
         </Section>
       )}
 
       {saveError && (
-        <div className="mt-6 rounded-xl border border-ember/30 bg-ember-soft/20 p-4" role="alert">
-          <p className="text-sm text-ink-soft leading-relaxed">{saveError.message}</p>
+        <div className="mt-6 rounded-xl border border-rust/30 bg-rust-pale p-4" role="alert">
+          <p className="text-sm text-ink-soft">{saveError.message}</p>
           {saveError.detail && (
             // The server's own reason, kept so a misconfigured deployment is diagnosable.
             <p className="text-xs text-ink-muted mt-2 break-words font-mono">{saveError.detail}</p>
@@ -877,7 +865,7 @@ export function OnboardingWizard({ initial }: { initial?: Partial<CalibrationAns
           type="submit"
           disabled={saving}
           aria-busy={saving || undefined}
-          className="btn-swiggy min-h-11 py-3 disabled:opacity-60"
+          className="btn-primary"
         >
           {isLast ? (
             <>
@@ -901,17 +889,13 @@ export function OnboardingWizard({ initial }: { initial?: Partial<CalibrationAns
 }
 
 function inputClass(invalid: boolean) {
-  // text-base, not text-sm: iOS Safari zooms the page on focus below 16px.
-  return cn(
-    "w-full min-h-11 bg-cream-warm border rounded-xl px-4 py-2.5 text-base outline-none focus:border-leaf",
-    invalid ? "border-ember" : "border-ink/10"
-  );
+  return cn("field", invalid && "!border-rust");
 }
 
 function FieldError({ id, message }: { id: string; message?: string }) {
   if (!message) return null;
   return (
-    <p id={id} className="text-sm text-ember-text mt-1.5 leading-snug">
+    <p id={id} className="text-sm text-rust mt-1.5 leading-snug">
       {message}
     </p>
   );
@@ -938,7 +922,7 @@ function Section({
         </span>
         {title}
       </h2>
-      <p className="text-ink-muted text-sm mb-7 leading-relaxed">{sub}</p>
+      <p className="text-ink-muted text-sm mb-7">{sub}</p>
       <div className="space-y-5">{children}</div>
     </div>
   );
@@ -1020,12 +1004,7 @@ function Choice<T extends string>({
             type="button"
             aria-pressed={value === o.value}
             onClick={() => onChange(o.value)}
-            className={cn(
-              "min-h-11 rounded-full border px-4 text-sm transition-colors",
-              value === o.value
-                ? "border-leaf bg-leaf-pale/50 text-ink"
-                : "border-ink/10 bg-cream-warm hover:bg-cream-deep text-ink-soft"
-            )}
+            className={cn("chip", value === o.value && "chip-on")}
           >
             {o.label}
           </button>
@@ -1061,10 +1040,7 @@ function ChipGroup({
               type="button"
               aria-pressed={on}
               onClick={() => onToggle(o)}
-              className={cn(
-                "min-h-11 inline-flex items-center gap-1.5 rounded-full border px-3.5 text-sm transition-colors",
-                on ? "border-leaf bg-leaf-pale/50 text-ink" : "border-ink/10 bg-cream-warm hover:bg-cream-deep text-ink-soft"
-              )}
+              className={cn("chip gap-1.5", on && "chip-on")}
             >
               {on && <Check size={13} aria-hidden="true" />}
               {o}
@@ -1132,7 +1108,7 @@ function FreeList({
         <button
           type="button"
           onClick={add}
-          className="inline-flex items-center justify-center size-11 shrink-0 rounded-xl border border-ink/10 bg-cream-warm hover:bg-cream-deep transition-colors"
+          className="chip w-12 shrink-0 bg-plate !px-0"
           aria-label={`Add to ${label.toLowerCase()}`}
         >
           <Plus size={16} aria-hidden="true" />
@@ -1150,7 +1126,7 @@ function FreeList({
                 type="button"
                 onClick={() => onChange(values.filter((x) => x !== v))}
                 aria-label={`Remove ${v}`}
-                className="min-h-11 inline-flex items-center gap-1.5 rounded-full bg-leaf-pale/50 border border-leaf/20 px-3.5 text-sm hover:bg-leaf-pale transition-colors"
+                className="chip gap-2 !bg-leaf-pale !text-ink !shadow-none"
               >
                 {v}
                 <X size={13} className="text-ink-muted" aria-hidden="true" />

@@ -6,10 +6,9 @@ import { DineoutCard, type DineoutRestaurantView } from "./restaurant-card";
 import { cn } from "@/lib/utils";
 
 /**
- * Eating out is the hardest case for someone tracking glucose: no menu, no
- * macros, and a table booked hours in advance. Dineout gives cuisines but no
- * dishes, so the value here is the search plus the per-restaurant ordering
- * brief scored against this user's own model.
+ * Eating out is the hardest case: no menu, no nutrition, and a table booked
+ * hours in advance. Dineout gives cuisines but no dishes, so what this adds to
+ * the search is which typical dishes of a cuisine suit this person.
  */
 const VIBES = ["Rooftop", "Buffet", "North Indian", "Chinese", "Cafe", "Seafood", "Outdoor seating"];
 
@@ -63,7 +62,7 @@ export function DineoutView({ addressLabel }: { addressLabel?: string }) {
         }}
         className="flex items-center gap-2 mb-3"
       >
-        <label className="flex-1 min-w-0 flex items-center gap-2 bg-cream-warm border border-ink/10 rounded-full px-4 min-h-12 focus-within:border-leaf focus-within:ring-2 focus-within:ring-leaf/30 transition-colors">
+        <label className="flex-1 min-w-0 flex items-center gap-2 bg-plate border-[1.5px] border-edge rounded-xl px-4 min-h-12 focus-within:border-leaf transition-colors">
           <Search size={15} className="text-ink-muted shrink-0" aria-hidden />
           <span className="sr-only">Search Dineout restaurants</span>
           <input
@@ -72,17 +71,17 @@ export function DineoutView({ addressLabel }: { addressLabel?: string }) {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Cuisine, area or vibe"
-            className="bg-transparent border-none outline-none text-base md:text-sm flex-1 min-w-0 placeholder:text-ink-muted"
+            className="bg-transparent border-none outline-none text-base flex-1 min-w-0 placeholder:text-ink-muted"
           />
         </label>
         <button
           type="submit"
           disabled={loading || !query.trim()}
           aria-label="Search"
-          className={cn("btn-primary size-12 justify-center px-0 disabled:opacity-50", "focus-ring")}
+          className="btn-primary size-12 shrink-0 !p-0"
         >
           {loading ? (
-            <Loader2 size={16} className="animate-spin motion-reduce:animate-none" aria-hidden />
+            <Loader2 size={16} className="motion-safe:animate-spin" aria-hidden />
           ) : (
             <Search size={16} aria-hidden />
           )}
@@ -94,7 +93,7 @@ export function DineoutView({ addressLabel }: { addressLabel?: string }) {
       <div
         role="group"
         aria-label="Suggested searches"
-        className="-mx-5 md:-mx-10 mb-4 flex gap-2 overflow-x-auto px-5 md:px-10 pb-1 scrollbar-none"
+        className="-mx-4 sm:-mx-8 mb-4 flex gap-2 overflow-x-auto px-4 sm:px-8 py-1 scrollbar-none"
       >
         {VIBES.map((v) => {
           const current = searched === v;
@@ -104,13 +103,7 @@ export function DineoutView({ addressLabel }: { addressLabel?: string }) {
               type="button"
               onClick={() => search(v)}
               aria-pressed={current}
-              className={cn(
-                "shrink-0 min-h-11 whitespace-nowrap rounded-full border px-4 text-sm transition-colors motion-reduce:transition-none",
-                "focus-ring",
-                current
-                  ? "bg-ink text-cream border-ink font-medium"
-                  : "bg-cream-warm border-ink/10 text-ink-soft hover:bg-cream-deep"
-              )}
+              className={cn("chip shrink-0 whitespace-nowrap", current && "chip-on")}
             >
               {v}
             </button>
@@ -134,16 +127,16 @@ export function DineoutView({ addressLabel }: { addressLabel?: string }) {
       </p>
 
       {error && !loading && (
-        <div className="card-solid p-5 mb-4" role="alert">
-          <p className="font-medium mb-1">Search didn&apos;t go through</p>
-          <p className="text-sm text-ink-muted leading-relaxed">{error}</p>
+        <div className="plate p-5 mb-4" role="alert">
+          <p className="font-semibold mb-1">Search didn&apos;t go through</p>
+          <p className="text-sm text-ink-muted">{error}</p>
           {fix === "address" && (
-            <a href="/settings" className={cn("btn-primary mt-4 min-h-11 text-sm", "focus-ring")}>
+            <a href="/settings" className="btn-primary mt-4">
               Pick an address in Settings
             </a>
           )}
           {fix === "reconnect" && (
-            <a href="/api/auth/swiggy/login" className={cn("btn-primary mt-4 min-h-11 text-sm", "focus-ring")}>
+            <a href="/api/auth/swiggy/login" className="btn-primary mt-4">
               Reconnect Swiggy
             </a>
           )}
@@ -151,10 +144,7 @@ export function DineoutView({ addressLabel }: { addressLabel?: string }) {
             <button
               type="button"
               onClick={() => search(searched)}
-              className={cn(
-                "mt-4 inline-flex items-center justify-center min-h-11 rounded-full border border-ink/10 bg-cream px-4 text-sm font-medium text-ink-soft hover:text-ink hover:bg-cream-deep/60 transition-colors",
-                "focus-ring"
-              )}
+              className="btn-line mt-4"
             >
               Try again
             </button>
@@ -168,8 +158,8 @@ export function DineoutView({ addressLabel }: { addressLabel?: string }) {
       {loading && (
         <div className="space-y-2" aria-hidden>
           {[0, 1, 2].map((i) => (
-            <div key={i} className="card-solid p-3 flex items-start gap-3">
-              <span className="size-16 rounded-xl bg-cream-deep shrink-0 animate-pulse motion-reduce:animate-none" />
+            <div key={i} className="plate p-3 flex items-start gap-3">
+              <span className="size-16 rounded-xl bg-well shrink-0 motion-safe:animate-pulse" />
               <span className="flex-1 space-y-2 pt-1">
                 <span className="block h-3.5 w-2/3 rounded skeleton" />
                 <span className="block h-3 w-1/2 rounded skeleton" />
@@ -181,19 +171,19 @@ export function DineoutView({ addressLabel }: { addressLabel?: string }) {
       )}
 
       {results === null && !loading && !error && (
-        <div className="card-solid p-6">
-          <p className="font-medium mb-1">Find a table you can actually eat at</p>
-          <p className="text-sm text-ink-muted leading-relaxed">
-            Search a cuisine or a vibe. Each result opens an ordering brief: which typical dishes
-            of that cuisine sit easiest with your profile, and which spike hardest.
+        <div className="plate p-6">
+          <p className="font-semibold mb-1">Look for a place to eat out</p>
+          <p className="text-sm text-ink-muted">
+            Search a cuisine or a vibe. Each result opens to show which typical dishes of that
+            cuisine suit you, and which are the hardest fit.
           </p>
         </div>
       )}
 
       {!loading && results?.length === 0 && (
-        <div className="card-solid p-5">
-          <p className="font-medium mb-1">Nothing matched &ldquo;{searched}&rdquo;</p>
-          <p className="text-sm text-ink-muted leading-relaxed">
+        <div className="plate p-5">
+          <p className="font-semibold mb-1">Nothing matched &ldquo;{searched}&rdquo;</p>
+          <p className="text-sm text-ink-muted">
             Try a broader term, a cuisine rather than a dish, or one of the suggestions above.
           </p>
         </div>
@@ -211,10 +201,10 @@ export function DineoutView({ addressLabel }: { addressLabel?: string }) {
               </li>
             ))}
           </ul>
-          <p className="text-xs text-ink-muted leading-relaxed mt-5">
-            Briefs are estimates for typical dishes of each cuisine, not this kitchen&apos;s recipes.
-            GlycoCart doesn&apos;t book tables. Swiggy&apos;s live booking API exposes no cancel, so
-            you book in the Swiggy app and keep control of the reservation.
+          <p className="text-xs text-ink-muted mt-5">
+            The dishes are typical of each cuisine, not read from this kitchen. GlycoCart
+            doesn&apos;t book tables: Swiggy&apos;s live booking API has no cancel, so you book in the
+            Swiggy app.
           </p>
         </>
       )}

@@ -1,9 +1,10 @@
-import type { Viewport } from "next";
+import type { Metadata, Viewport } from "next";
 import { redirect } from "next/navigation";
 import { getSessionUid } from "@/lib/session";
 import { getProfile } from "@/lib/db";
 import { ChatView } from "@/components/chat-view";
-import { BottomNav } from "@/components/bottom-nav";
+import { AppNav } from "@/components/app-nav";
+import { conditionLabelFor } from "@/lib/profile";
 
 /**
  * The on-screen keyboard used to slide over the composer on Android Chrome,
@@ -18,6 +19,8 @@ export const viewport: Viewport = {
   interactiveWidget: "resizes-content"
 };
 
+export const metadata: Metadata = { title: "Chat", robots: { index: false } };
+
 export default async function ChatPage() {
   const uid = await getSessionUid();
   if (!uid) redirect("/");
@@ -29,10 +32,9 @@ export default async function ChatPage() {
   // stays server-side — the client never needs it and never asserts it.
   const view = {
     displayName: profile.displayName,
-    conditionLabel: profile.conditionLabel,
+    conditionLabel: conditionLabelFor(profile.condition),
     dailyCalTarget: profile.dailyCalTarget,
     blocklist: profile.blocklist,
-    fastingBaseline: profile.metabolic.fastingBaseline,
     defaultAddressId: profile.defaultAddressId
   };
 
@@ -40,10 +42,10 @@ export default async function ChatPage() {
     <>
     {/* ChatView owns the app bar — a page-level header on top of it was two
         headers stacked, which is what made this screen feel like a web page. */}
-    <main className="app-main relative flex flex-col overflow-hidden">
+    <AppNav />
+    <main id="main" className="app-main relative flex flex-col overflow-hidden">
       <ChatView profile={view} />
     </main>
-    <BottomNav />
     </>
   );
 }

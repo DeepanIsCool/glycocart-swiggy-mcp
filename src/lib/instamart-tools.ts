@@ -90,7 +90,7 @@ export function buildInstamartTools(client: Client, profile: UserProfile) {
   return {
     search_products: tool({
       description:
-        "Search Swiggy Instamart groceries, each scored for this user's predicted glucose response. Use for groceries, staples, snacks and weekly-shop questions — NOT for restaurant meals. Requires addressId.",
+        "Search Swiggy Instamart groceries, each scored for how well it fits this user. Use for groceries, staples, snacks and weekly-shop questions — NOT for restaurant meals. Requires addressId.",
       parameters: z.object({
         addressId: z.string().describe("from the profile or get_addresses"),
         query: z.string().min(1).describe("product name, e.g. 'brown rice'"),

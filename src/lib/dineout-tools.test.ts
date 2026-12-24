@@ -90,6 +90,22 @@ for (const cuisine of ["Continental", "Seafood", "Desserts", "Salad", "Bakery", 
   }
 }
 
+// The brief is headed "for you", so it names only what the person eats. It used
+// to tell a vegetarian that Chicken Tikka was the easy choice.
+{
+  const named = (dietary: string[], ...cuisines: string[]) => {
+    const b = cuisineBrief(cuisines, { ...profile, dietary });
+    return b ? [...b.easier, ...b.harder].map((i) => i.name) : [];
+  };
+  for (const cuisine of ["North Indian", "Mughlai", "Chinese", "Continental", "Bengali", "Street Food", "Kebab"]) {
+    assert.ok(!named(["Vegetarian"], cuisine).some((n) => /chicken|fish|prawn|pomfret|egg/i.test(n)), `${cuisine}, vegetarian`);
+    assert.ok(!named(["Vegan"], cuisine).some((n) => /chicken|fish|egg|paneer|butter|raita|feta/i.test(n)), `${cuisine}, vegan`);
+  }
+  assert.ok(named(["Vegetarian"], "North Indian").includes("Paneer Tikka"), "dairy is fine for a vegetarian");
+  assert.ok(named([], "North Indian").some((n) => /chicken/i.test(n)), "and nothing changes for someone who eats anything");
+  assert.equal(cuisineBrief(["Biryani"], { ...profile, dietary: ["Vegan"] }), null, "with nothing left to name there is no brief");
+}
+
 // An unknown cuisine gets no brief rather than a made-up one.
 assert.equal(cuisineBrief(["Klingon"], profile), null);
 assert.equal(cuisineBrief([], profile), null);

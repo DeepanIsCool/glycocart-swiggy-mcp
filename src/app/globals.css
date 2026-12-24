@@ -1,191 +1,240 @@
-@import url("https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,400;9..144,500;9..144,600&family=Geist:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap");
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * The look: a steel thali and a printed diet chart. Lists sit on one plate, a
+ * line joins a dish to its new place, and nothing else is decorated.
+ */
 :root {
-  --grain-opacity: 0.035;
-  --grain-blend: multiply;
-  /* Bottom tab bar height, including the iOS home-indicator inset. */
-  --nav-h: calc(4.25rem + env(safe-area-inset-bottom));
-  /* Standard mobile app-bar height. 56px is the Material 3 small top app bar
-     and comfortably clears the 44pt minimum touch target on iOS. */
+  /* The bottom tab bar, including the iOS home-indicator inset. On a wide
+     screen it moves to the top and `--topnav-h` takes over. */
+  --nav-h: calc(4rem + env(safe-area-inset-bottom));
+  --topnav-h: 0rem;
   --appbar-h: 3.5rem;
 
   /* Palette. Held as space-separated RGB so Tailwind can apply opacity
      modifiers (bg-ink/10) to a CSS variable. Contrast-gated by
      `npm run test:contrast`, in BOTH themes. */
-  --ink: 15 22 20;
-  --ink-soft: 31 42 38;
-  --ink-muted: 70 82 75;
-  --cream: 248 245 239;
-  --cream-warm: 242 237 226;
-  --cream-deep: 234 226 210;
-  --leaf: 14 126 92;
-  --leaf-soft: 127 184 159;
-  --leaf-pale: 216 232 223;
-  --leaf-text: 10 98 71;
-  --ember: 217 97 58;
-  --ember-soft: 242 166 132;
-  --ember-text: 168 62 27;
-  --sage: 183 196 179;
+  --ground: 232 237 234;
+  --plate: 255 255 255;
+  --well: 217 225 220;
+  --edge: 111 125 117;
+  --ink: 24 38 29;
+  --ink-soft: 52 69 58;
+  --ink-muted: 79 95 85;
+  --leaf: 35 89 47;
+  --leaf-pale: 213 230 214;
+  --turmeric: 110 74 0;
+  --turmeric-pale: 246 227 174;
+  --rust: 154 53 21;
+  --rust-pale: 246 221 210;
+  /* A dish that moved up the list, moved down it, or kept its place. */
+  --line-up: 46 107 60;
+  --line-down: 196 83 42;
+  --line-same: 127 142 133;
+  /* The non-vegetarian mark is brown in India whatever the fit. */
+  --nonveg: 122 59 29;
+  /* Label on a filled leaf or rust control. */
+  --on-fill: 255 255 255;
+  /* Swiggy's own orange, only on controls that hand over to Swiggy. */
   --swiggy: 252 128 25;
-  --swiggy-ink: 40 44 63;
-  --swiggy-muted: 104 107 120;
   --swiggy-text: 160 67 0;
-  /* Label colour for a filled accent button. Fixed in both themes: a light
-     label on Swiggy orange is 2.16:1, so it must never follow `ink`. */
-  --on-accent: 15 22 20;
-  --card-shadow: 0 1px 0 rgb(15 22 20 / 0.04), 0 8px 24px -12px rgb(15 22 20 / 0.08);
+  /* Label on Swiggy orange. Fixed in both themes: a light label there is
+     2.16:1, so it must never follow `ink`. */
+  --on-accent: 24 38 29;
+  --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2323592F' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 
 /*
- * Dark theme.
- *
- * Not an inversion — a designed warm-dark palette with the same green cast, so
- * the app keeps its character at night. Without this a browser's force-dark
- * filter mangles the cream palette into muddy brown, which is exactly how it
- * rendered on a real phone.
+ * Dark theme: an iron pan rather than an inversion, with the same green cast.
+ * Without one, a browser's force-dark filter invents its own.
  */
 @media (prefers-color-scheme: dark) {
   :root {
-    --grain-opacity: 0.05;
-    --grain-blend: overlay;
-
-    --ink: 244 241 233;
-    --ink-soft: 218 214 203;
-    --ink-muted: 160 169 159;
-    --cream: 14 18 17;
-    --cream-warm: 22 27 25;
-    --cream-deep: 31 37 35;
-    --leaf: 47 169 127;
-    --leaf-soft: 44 95 77;
-    --leaf-pale: 22 48 42;
-    --leaf-text: 98 210 166;
-    --ember: 224 113 74;
-    --ember-soft: 122 58 36;
-    --ember-text: 242 163 133;
-    --sage: 110 122 110;
+    --ground: 26 33 29;
+    --plate: 37 46 40;
+    --well: 50 61 54;
+    --edge: 138 153 143;
+    --ink: 238 243 239;
+    --ink-soft: 210 219 213;
+    --ink-muted: 165 179 170;
+    --leaf: 143 209 155;
+    --leaf-pale: 43 70 51;
+    --turmeric: 240 199 102;
+    --turmeric-pale: 74 59 18;
+    --rust: 242 161 132;
+    --rust-pale: 79 44 32;
+    --line-up: 143 209 155;
+    --line-down: 224 125 87;
+    --line-same: 127 142 133;
+    --nonveg: 226 160 126;
+    --on-fill: 26 33 29;
     --swiggy: 252 128 25;
-    --swiggy-ink: 40 44 63;
-    --swiggy-muted: 154 160 174;
     --swiggy-text: 255 164 85;
-    --on-accent: 15 22 20;
-    /* Elevation on a dark ground reads as a lighter edge, not a darker shadow. */
-    --card-shadow: 0 1px 0 rgb(255 255 255 / 0.04), 0 8px 24px -14px rgb(0 0 0 / 0.6);
+    --on-accent: 24 38 29;
+    --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238FD19B' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   }
 }
 
+/* In em, like every breakpoint: with the browser's text size doubled the wide
+   layout gives way to the phone one instead of squeezing its columns. */
+@media (min-width: 64em) {
+  :root {
+    --nav-h: 0rem;
+    --topnav-h: 4rem;
+  }
+}
 
 @layer base {
   html {
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    text-rendering: optimizeLegibility;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    /* Both tab bars are fixed. A jump to a heading, or a control reached by
+       keyboard, must stop clear of them. */
+    scroll-padding-block: var(--topnav-h) var(--nav-h);
   }
   body {
-    @apply bg-cream text-ink font-sans;
-    font-feature-settings: "ss01", "cv11";
-    /* Small UI text was reading thin; 400 is the floor, not 300. */
-    font-weight: 400;
+    @apply bg-ground text-ink font-sans text-base;
+    /* Holds the top margin of `.app-main` and `.app-scroll` inside. Without it
+       the margin moved the full-height body down, every screen was taller than
+       the window by the top bar, and Chat could be scrolled under it. */
+    display: flow-root;
     /* A single wide child used to make the whole app scroll sideways on a
        phone. Individual wide blocks scroll inside their own container. */
     overflow-x: hidden;
   }
   ::selection {
-    @apply bg-leaf/20 text-ink;
+    @apply bg-leaf-pale text-ink;
   }
+  /* One focus mark for everything that can be reached by keyboard. */
+  :focus-visible {
+    outline: 3px solid rgb(var(--leaf));
+    outline-offset: 2px;
+  }
+  /* A panel or heading the app moves focus to is a place, not a control. */
+  [tabindex="-1"]:focus-visible { outline: none; }
 }
 
 @layer components {
-  .grain::before {
-    content: "";
-    position: fixed;
-    inset: 0;
-    pointer-events: none;
-    z-index: 1;
-    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.7'/%3E%3C/svg%3E");
-    opacity: var(--grain-opacity);
-    mix-blend-mode: var(--grain-blend);
+  /* Headings: the same family, narrower and heavier. */
+  .display {
+    @apply font-bold;
+    font-stretch: 88%;
+    letter-spacing: -0.012em;
+    text-wrap: balance;
   }
-  .display { @apply font-display tracking-tight; }
-  /* Fixed-height page that must not slide under the bottom tab bar. */
-  .app-main { height: calc(100dvh - var(--nav-h)); }
+  /* A place in the ranking. */
+  .rank {
+    @apply font-bold tabular-nums leading-none;
+    font-stretch: 80%;
+  }
+
+  /* Fixed-height page that must not slide under the tab bar. */
+  .app-main {
+    height: calc(100dvh - var(--nav-h) - var(--topnav-h));
+    margin-top: var(--topnav-h);
+  }
   /* The tab bar is fixed, so the page must reserve its height or the last
-     card on every screen sits underneath it. */
-  .app-scroll { min-height: calc(100dvh - var(--nav-h)); padding-bottom: calc(var(--nav-h) + 1.5rem); }
-  /* 13px floor with looser-but-not-extreme tracking. The previous 0.14em on
-     uppercase micro-text measurably hurt legibility.
-     Reserved for genuinely technical strings: tool names, argument dumps,
-     model ids, unit labels under a number. */
-  .mono { @apply font-mono text-[0.8125rem] uppercase tracking-[0.08em]; }
-  /*
-   * Section header inside a card or a form group.
-   *
-   * These were all `.mono`, so every card wore a tiny ALL-CAPS label — the
-   * signature of a generated landing page, and four of them stacked on the
-   * Settings screen alone. Sentence case in the UI font is what iOS and
-   * Material both use for a group header, and it reads faster.
-   */
-  .section-label { @apply text-xs font-medium text-ink-muted; }
-  .card {
-    @apply bg-cream-warm/60 border border-ink/10 rounded-2xl backdrop-blur-sm;
-    box-shadow: var(--card-shadow);
+     row on every screen sits underneath it. */
+  .app-scroll {
+    min-height: calc(100dvh - var(--nav-h) - var(--topnav-h));
+    margin-top: var(--topnav-h);
+    padding-bottom: calc(var(--nav-h) + 1.5rem);
   }
-  /* Opaque variant for content that must stay legible over the grain overlay. */
-  .card-solid {
-    @apply bg-cream-warm border border-ink/10 rounded-2xl;
-    box-shadow: var(--card-shadow);
+
+  /* /sample: the height of the window, with panels that scroll inside it. On a
+     very short window, or with text enlarged until little fits (on a phone the
+     rows then wrap, so width counts too), it lets go and the whole page scrolls. */
+  .app-frame { height: 100dvh; }
+  @media (max-height: 26rem), (max-width: 16.5rem) {
+    .app-frame { height: auto; min-height: 100dvh; }
   }
-  /* Brand-orange fill with dark text: keeps Swiggy's #FC8019 while clearing
-     WCAG AA at 7.2:1 (white on the same orange is only 2.16:1). */
-  .btn-swiggy {
-    @apply inline-flex items-center justify-center gap-2 bg-swiggy text-on-accent px-6 py-3.5
-    rounded-full font-medium transition-all hover:brightness-95 active:scale-[0.98]
-    disabled:opacity-50;
+
+  /* Group heading above a plate, or inside one. */
+  .section-label { @apply text-xs font-semibold text-ink-soft; }
+
+  /* The one surface: white, 20px corners, no border and no shadow. Rows inside
+     it are parted by a hairline. */
+  .plate { @apply bg-plate rounded-[1.25rem]; }
+  .rows > * + * { @apply border-t border-well; }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 min-h-11 px-[1.125rem] py-2.5 rounded-[0.625rem]
+    font-semibold leading-tight transition-colors disabled:opacity-60 disabled:cursor-not-allowed;
   }
-  .btn-primary {
-    @apply inline-flex items-center gap-2 bg-ink text-cream px-5 py-3 rounded-full font-medium
-    transition-all hover:bg-ink-soft active:scale-[0.98] disabled:opacity-50;
+  .btn-primary { @apply btn bg-ink text-ground hover:bg-ink-soft; }
+  .btn-line { @apply btn text-ink shadow-[inset_0_0_0_1.5px_rgb(var(--ink))] hover:bg-ink/[0.06]; }
+  /* Swiggy orange with a dark label, for the two places that open Swiggy. */
+  .btn-swiggy { @apply btn bg-swiggy text-on-accent hover:brightness-95; }
+  .btn-danger { @apply btn bg-rust text-on-fill hover:opacity-90; }
+  .btn-ghost {
+    @apply inline-flex items-center gap-2 min-h-11 px-3 rounded-[0.625rem] font-semibold text-ink-soft
+    hover:text-ink hover:bg-ink/[0.06] transition-colors text-sm;
   }
-  /*
-   * Standard mobile app bar: fixed height, title centred, one action per side.
-   * Actions are 44x44 to meet the iOS minimum touch target — the old header
-   * used 16px icons with negative margins, well under it.
-   */
+
+  /* A choice: outlined until it is picked, filled with leaf when it is. The
+     fill and the label colour both change, and the state is in the markup. */
+  .chip {
+    @apply inline-flex items-center justify-center min-h-11 px-3.5 rounded-[0.625rem] font-semibold text-sm leading-tight
+    text-ink-soft shadow-[inset_0_0_0_1.5px_rgb(var(--edge))] hover:text-ink hover:bg-ink/[0.05] transition-colors cursor-pointer
+    select-none;
+  }
+  .chip-on, .peer:checked ~ .chip { @apply bg-leaf text-on-fill shadow-none hover:bg-leaf hover:text-on-fill; }
+  .peer:focus-visible ~ .chip { outline: 3px solid rgb(var(--leaf)); outline-offset: 2px; }
+
+  .field {
+    @apply w-full min-h-11 bg-plate rounded-[0.625rem] px-3.5 py-2.5 text-base text-ink border-[1.5px] border-edge
+    placeholder:text-ink-muted transition-colors;
+  }
+  .field:focus { @apply border-leaf; }
+  /* A native select with the app's own arrow, clear of the edge. The arrow is a
+     background picture, which cannot read a CSS colour, so each theme has one. */
+  .picker {
+    appearance: none;
+    background-image: var(--arrow);
+    background-repeat: no-repeat;
+    background-position: right 0.7rem center;
+    background-size: 1.05rem;
+    padding-right: 2.2rem;
+  }
+
+  /* Goes inside <main>, which starts below the top bar on a wide screen. */
   .app-bar {
-    @apply sticky top-0 z-20 flex items-center justify-between gap-2 px-2
-    border-b border-ink/10 bg-cream/90 backdrop-blur-md shrink-0;
-    height: var(--appbar-h);
+    @apply sticky z-20 flex items-center justify-between gap-2 px-2 bg-ground shrink-0;
+    top: var(--topnav-h);
+    height: calc(var(--appbar-h) + env(safe-area-inset-top));
     padding-top: env(safe-area-inset-top);
   }
   .app-bar-action {
-    @apply inline-flex items-center justify-center size-11 rounded-full text-ink-muted
-    hover:text-ink hover:bg-cream-deep/60 active:scale-95 transition-all
-    focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-leaf;
-  }
-  .btn-ghost {
-    @apply inline-flex items-center gap-2 text-ink-muted hover:text-ink px-3 py-2 rounded-full
-    transition-colors text-sm;
+    @apply inline-flex items-center justify-center size-11 rounded-[0.625rem] text-ink-soft
+    hover:text-ink hover:bg-ink/[0.06] transition-colors;
   }
 
-  /*
-   * Shared interaction utilities. These were copied as string constants into
-   * seven components; one definition keeps focus and loading states identical
-   * across the app.
-   */
-  .focus-ring {
-    @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-leaf
-    focus-visible:ring-offset-2 focus-visible:ring-offset-cream;
-  }
-  /* For controls inside a card that clips its overflow. */
-  .focus-ring-inset {
-    @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-leaf;
-  }
+  /* For controls inside a box that clips its overflow. */
+  .focus-ring-inset:focus-visible { outline-offset: -3px; }
+
   /* Placeholder block while content loads; still under reduced motion. */
-  .skeleton { @apply bg-cream-deep motion-safe:animate-pulse; }
-  /* Horizontal chip rows scroll by touch without a visible scrollbar. */
+  .skeleton { @apply bg-well motion-safe:animate-pulse; }
+  /* Chip rows scroll by touch without a visible scrollbar. */
   .scrollbar-none { scrollbar-width: none; }
   .scrollbar-none::-webkit-scrollbar { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Windows high contrast drops background colours, so a picked choice needs its
+   own edge there. */
+@media (forced-colors: active) {
+  .chip, .btn, .field, .plate { border: 1px solid; }
+  .chip-on, .peer:checked ~ .chip { border-width: 3px; }
 }
